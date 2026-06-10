@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Temp analysis artifacts (regenerated on demand)
+collision-overlay.png
+rug-zoom.png
+coord-grid.png
+coord-full.png
+placement-overlay.png
