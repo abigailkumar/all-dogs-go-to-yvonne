@@ -8,6 +8,7 @@ import MenuScene from './scenes/MenuScene.js';
 import ShelterExteriorScene from './scenes/ShelterExteriorScene.js';
 import ShelterInteriorScene from './scenes/ShelterInteriorScene.js';
 import NameDogScene from './scenes/NameDogScene.js';
+import CreditsScene from './scenes/CreditsScene.js';
 import { GameState } from './gameState.js';
 import { initDevTools, parseLaunchParams, devEnabled } from './dev/devTools.js';
 
@@ -21,7 +22,7 @@ const config = {
   width: W,
   height: H,
   scale: { mode: Phaser.Scale.NONE, width: W, height: H },
-  scene: [TitleScene, HomeScene, NeighborhoodScene, ParkScene, CatchScene, MenuScene, ShelterExteriorScene, ShelterInteriorScene, NameDogScene],
+  scene: [TitleScene, HomeScene, NeighborhoodScene, ParkScene, CatchScene, MenuScene, ShelterExteriorScene, ShelterInteriorScene, NameDogScene, CreditsScene],
 };
 
 let game;
@@ -54,7 +55,7 @@ function showLoading() {
 async function boot() {
   await waitForFont();
   game = new Phaser.Game(config);
-  if (import.meta.env?.DEV) { window.__game = game; window.__gs = GameState; }  // debug handles in dev only
+  window.__game = game; window.__gs = GameState;  // debug handles (kept in the deployed build too)
 
   // Show the loading screen while a scene loads its assets; hide it once the
   // scene has built its content. Reused between scenes (e.g. title -> game).

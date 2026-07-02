@@ -23,7 +23,8 @@ export const TRACKS = {
   baronEnter:  'assets/audio/baron_enters_music.mp3',
   baronBattle: 'assets/audio/baron_battle_music.mp3',
   caught:      'assets/audio/dog_caught.mp3',
-  end:         'assets/audio/end_music.mp3',
+  end1:        'assets/audio/end_music_1.mp3',
+  end2:        'assets/audio/end_music_2.mp3',
 };
 
 // Per-track volume overrides (default VOL).
@@ -60,6 +61,12 @@ export function playBgm(scene, key, opts = {}) {
   } else if (old && old.sound) {
     try { old.sound.stop(); old.sound.destroy(); } catch (e) {}
   }
+}
+
+export function fadeOutBgm(scene, ms = 1200) {
+  if (!current || !current.sound) return;
+  const s = current.sound; current = null;
+  scene.tweens.add({ targets: s, volume: 0, duration: ms, onComplete: () => { try { s.stop(); s.destroy(); } catch (e) {} } });
 }
 
 export function stopBgm() {

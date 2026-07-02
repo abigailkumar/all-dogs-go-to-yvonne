@@ -454,6 +454,14 @@ export default class HomeScene extends Phaser.Scene {
     // Hotspots
     for (const hs of this.hotspots) {
       if (this._dist(this.px, this.py, hs.x, hs.y) < (hs.r ?? REACH)) {
+        // Face Yvonne appropriately for certain hotspots.
+        if (hs.key === 'WINDOW') { this.facing = 'up'; this.player.setFrame(IDLE_FRAME.up); }
+        else if (hs.key === 'AN') { this.facing = 'right'; this.player.setFrame(IDLE_FRAME.right); }
+        else if (hs.key === 'BOOKSHELF' || hs.key === 'OLIVIA') {
+          // Face right only when clearly to its left; otherwise (under it) face up.
+          const dir = (hs.x - this.px) > (this.py - hs.y) + 10 ? 'right' : 'up';
+          this.facing = dir; this.player.setFrame(IDLE_FRAME[dir]);
+        }
         // AN comes to life once wished for at the fountain (until the Shepherd's home).
         const key = (hs.key === 'AN' && GameState.flags.anAlive && !GameState.flags.rescuedShepherd) ? 'AN_ALIVE' : hs.key;
         this._runSeq(EXAMINE[key], () => {});
@@ -534,6 +542,10 @@ export default class HomeScene extends Phaser.Scene {
       { speaker: '', text: "Abigail blinks slowly at you twice." },
       { speaker: 'YVONNE', text: "...To anyone else playing this game, she doesn't mean it like THAT!" },
       { speaker: '', text: `${shep} flops over. Abigail follows. You stand in the doorway of the life you built — coffee, candle, two dogs, one wife. Not bad for a Tuesday.` },
+      { action: (next) => {   // roll into the finale/credits
+        this.cameras.main.fadeOut(700);
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('CreditsScene'));
+      } },
     ]);
   }
 

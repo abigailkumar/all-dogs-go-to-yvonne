@@ -21,7 +21,7 @@ function speakerColor(speaker) {
   const s = (speaker || '').toUpperCase();
   if (s.includes('YVONNE')) return COLORS.yvonne;
   if (s.includes('ABIGAIL')) return COLORS.abigail;
-  if (s.includes('GRUNT') || s.includes('FUR-OCKET')) return COLORS.grunt;
+  if (s.includes('GRUNT') || s.includes('FUR-OCKET') || s.includes('GRETCHEN') || s.includes('BRENT')) return COLORS.grunt;
   if (s.includes('BARON') || s.includes('WOOFER')) return COLORS.baron;
   if (s === 'AN') return COLORS.an;
   return COLORS.other;

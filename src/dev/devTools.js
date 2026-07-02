@@ -33,6 +33,7 @@ const WARPS = [
       { breed: 'German Shepherd', name: GameState.shepherdName },
     ];
   } },
+  { label: '🎬 End credits / finale',           scene: 'CreditsScene', data: {} },
 ];
 
 const ITEMS = ['collar', 'treat', 'squeakyToy'];
@@ -64,8 +65,9 @@ export function parseLaunchParams() {
 }
 
 export function devEnabled() {
-  const p = new URLSearchParams(location.search);
-  return (import.meta.env?.DEV ?? false) || p.get('dev') === '1';
+  // Always available — including the deployed build — so the tools can be reached
+  // if needed. The panel stays hidden until the backtick (`) key is pressed.
+  return true;
 }
 
 // ── UI ───────────────────────────────────────────────────────────────────────
