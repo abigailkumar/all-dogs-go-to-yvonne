@@ -23,9 +23,39 @@
       image-rendering: pixelated;
       image-rendering: crisp-edges;
     }
+
+    /* ── Loading screen ── shown instantly, fades out when the game is ready */
+    #loading {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 22px;
+      background: #0d1020; color: #f5f0e0;
+      font-family: "Press Start 2P", monospace;
+      text-align: center;
+      transition: opacity 0.45s ease;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    #loading .ld-title {
+      font-size: 18px; line-height: 1.5; color: #ffffff;
+      text-shadow: 2px 2px 0 #2040a0;
+      max-width: 90vw;
+    }
+    #loading .ld-paw { font-size: 34px; animation: ld-bounce 0.8s ease-in-out infinite; }
+    #loading .ld-sub { font-size: 9px; color: #8fa0d8; }
+    #loading .ld-sub::after {
+      content: ''; display: inline-block; width: 1.4em; text-align: left;
+      animation: ld-dots 1.2s steps(4, end) infinite;
+    }
+    @keyframes ld-bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+    @keyframes ld-dots { 0% { content:''; } 25% { content:'.'; } 50% { content:'..'; } 75% { content:'...'; } }
   </style>
 </head>
 <body>
+  <div id="loading">
+    <div class="ld-title">All Dogs<br/>Go to Yvonne</div>
+    <div class="ld-paw">🐾</div>
+    <div class="ld-sub">Fetching</div>
+  </div>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

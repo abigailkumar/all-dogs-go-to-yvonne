@@ -62,8 +62,8 @@ climax; the player names it too.
 ## 4. Villain Org — Team Fur-ocket 🚀
 
 Front: **"Pawsitive Futures Rescue Shelter"** — pastel logo, stock-photo volunteers.
-Behind it: illegal dog fights, fur harvesting, suspicious finances. Grunts wear turquoise
-volunteer vests over black-and-teal jumpsuits; badge is a rocket with a pawprint nose cone.
+Behind it: illegal dog fights, fur harvesting, suspicious finances. Grunts wear teal
+shirts; badge is a rocket with a pawprint nose cone.
 
 **Team Fur-ocket Motto** (recited dramatically before battles):
 > "To bark at the moon for profit and gain!"
@@ -202,13 +202,13 @@ borders around interiors (Pokémon-style).
 ### ACT 2 — BARKSIDE MEADOW
 - **Picnicker:** "A couple of those shelter volunteers came through here earlier asking if any of our dogs were 'purebred.' Real weird vibe. One of them recited something that sounded like a poem. I didn't ask."
 - **Woman with stroller:** "My son keeps saying he wants a dog. I've told him we have to find the RIGHT dog. He's four. He keeps pointing at raccoons and saying 'that one.' He's not wrong that they're dog-shaped."
-- **Tired jogger:** "I came out here to clear my head and instead I watched a man in a teal vest try to lure a Dalmatian with what I'm pretty sure was a piece of deli meat from his pocket. He had a lot of it. Too much."
+- **Tired jogger:** "I came out here to clear my head and instead I watched a man in a teal shirt try to lure a Dalmatian with what I'm pretty sure was a piece of deli meat from his pocket. He had a lot of it. Too much."
 
 *(A frightened BEAGLE runs past with a teal shelter tag. Tag reads:)*
 > **PAWSITIVE FUTURES RESCUE SHELTER** — *"We take care of dogs so you don't have to!"™* — Tag ID: PF-0047
 > *That's... a weird thing to put on a tag. Something is off about this.*
 
-- **Suspicious figure:** "NOTHING IS HAPPENING HERE. This is a normal dog walk. I walk dogs. It's my hobby. The vest is also just a hobby."
+- **Suspicious figure:** "NOTHING IS HAPPENING HERE. This is a normal dog walk. I walk dogs. It's my hobby. The shirt is also just a hobby."
 
 ### ACT 3 — PAWSITIVE FUTURES (EXTERIOR)
 

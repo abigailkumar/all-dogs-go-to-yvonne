@@ -1,5 +1,14 @@
 import Phaser from 'phaser';
+import TitleScene from './scenes/TitleScene.js';
 import HomeScene from './scenes/HomeScene.js';
+import NeighborhoodScene from './scenes/NeighborhoodScene.js';
+import ParkScene from './scenes/ParkScene.js';
+import CatchScene from './scenes/CatchScene.js';
+import MenuScene from './scenes/MenuScene.js';
+import ShelterExteriorScene from './scenes/ShelterExteriorScene.js';
+import ShelterInteriorScene from './scenes/ShelterInteriorScene.js';
+import NameDogScene from './scenes/NameDogScene.js';
+import { GameState } from './gameState.js';
 import { initDevTools, parseLaunchParams, devEnabled } from './dev/devTools.js';
 
 const W = 480, H = 320;
@@ -12,22 +21,57 @@ const config = {
   width: W,
   height: H,
   scale: { mode: Phaser.Scale.NONE, width: W, height: H },
-  scene: [HomeScene],
+  scene: [TitleScene, HomeScene, NeighborhoodScene, ParkScene, CatchScene, MenuScene, ShelterExteriorScene, ShelterInteriorScene, NameDogScene],
 };
 
-const game = new Phaser.Game(config);
-if (import.meta.env?.DEV) window.__game = game;  // debug handle in dev only
+let game;
 
-// Dev tools + URL deep-linking (?scene=…&skipIntro=1, ?dev=1)
-if (devEnabled()) {
-  game.events.once(Phaser.Core.Events.READY, () => {
-    initDevTools(game);
-    const launch = parseLaunchParams();
-    if (launch) {
-      game.scene.getScenes(true).forEach(s => s.scene.stop());
-      game.scene.start(launch.scene, launch.data);
-    }
-  });
+// Wait for the pixel font to load before starting Phaser, so text is never
+// measured/rendered with a fallback font (which causes top-clipping until the
+// real font swaps in). Falls back to a 3s timeout if the font can't load.
+async function waitForFont() {
+  if (!document.fonts || !document.fonts.load) return;
+  try {
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('16px "Press Start 2P"'),
+        document.fonts.load('8px "Press Start 2P"'),
+      ]).then(() => document.fonts.ready),
+      new Promise(res => setTimeout(res, 3000)),
+    ]);
+  } catch (_) { /* offline / font blocked — start anyway */ }
+}
+
+function hideLoading() {
+  const el = document.getElementById('loading');
+  if (!el || el.classList.contains('hidden')) return;
+  el.classList.add('hidden');
+  setTimeout(() => el.remove(), 600);   // remove after the fade
+}
+
+async function boot() {
+  await waitForFont();
+  game = new Phaser.Game(config);
+  if (import.meta.env?.DEV) { window.__game = game; window.__gs = GameState; }  // debug handles in dev only
+
+  // Hide the loading screen once the first scene has built its content.
+  window.addEventListener('game-scene-ready', hideLoading, { once: true });
+  // Safety net: never let the loading screen linger.
+  setTimeout(hideLoading, 6000);
+
+  // Dev tools + URL deep-linking (?scene=…&skipIntro=1, ?dev=1)
+  if (devEnabled()) {
+    game.events.once(Phaser.Core.Events.READY, () => {
+      initDevTools(game);
+      const launch = parseLaunchParams();
+      if (launch) {
+        game.scene.getScenes(true).forEach(s => s.scene.stop());
+        game.scene.start(launch.scene, launch.data);
+      }
+    });
+  }
+
+  game.events.once(Phaser.Core.Events.READY, () => resize());
 }
 
 function resize() {
@@ -51,4 +95,4 @@ function resize() {
 }
 
 window.addEventListener('resize', resize);
-game.events.once(Phaser.Core.Events.READY, () => resize());
+boot();

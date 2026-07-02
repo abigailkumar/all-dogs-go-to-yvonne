@@ -20,11 +20,19 @@ import { GameState, resetState } from '../gameState.js';
 const WARPS = [
   { label: '🏠 Home — opening (intro plays)', scene: 'HomeScene', data: { skipIntro: false } },
   { label: '🏠 Home — after intro',            scene: 'HomeScene', data: { skipIntro: true  } },
-  // Coming soon — uncomment as each scene lands:
-  // { label: '🌳 Neighborhood',  scene: 'NeighborhoodScene', data: {} },
-  // { label: '🌲 Barkside Meadow', scene: 'ParkScene',       data: {} },
-  // { label: '🏢 Shelter (exterior)', scene: 'ShelterScene', data: {} },
-  // { label: '👔 Boss: Von Woofer',  scene: 'BattleScene',   data: { trainer: 'vonWoofer' } },
+  { label: '🌳 Neighborhood',                  scene: 'NeighborhoodScene', data: {} },
+  { label: '🌲 Barkside Meadow (Park)',        scene: 'ParkScene',         data: {} },
+  { label: '🏢 Shelter — exterior',            scene: 'ShelterExteriorScene', data: {} },
+  { label: '🏚 Shelter — interior',            scene: 'ShelterInteriorScene', data: {} },
+  { label: '🏠 Home — return shepherd (ending)', scene: 'HomeScene', data: { ending: true }, setup: () => {
+    Object.keys(GameState.flags).forEach(k => { GameState.flags[k] = true; });
+    GameState.ridgebackName = GameState.ridgebackName || 'Ridgeback';
+    GameState.shepherdName = GameState.shepherdName || 'Shepherd';
+    GameState.party = [
+      { breed: 'Rhodesian Ridgeback', name: GameState.ridgebackName },
+      { breed: 'German Shepherd', name: GameState.shepherdName },
+    ];
+  } },
 ];
 
 const ITEMS = ['collar', 'treat', 'squeakyToy'];
@@ -138,11 +146,32 @@ function renderPanel() {
     row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:2px 0;cursor:pointer;';
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.checked = GameState.flags[key];
-    cb.onchange = () => { GameState.flags[key] = cb.checked; };
+    cb.onchange = () => { GameState.flags[key] = cb.checked; applyFlag(key, cb.checked); };
     row.appendChild(cb);
     row.appendChild(document.createTextNode(key));
     panel.appendChild(row);
   });
+
+  // Shelter grunts (defeated) — toggle to skip gauntlets.
+  const gruntToggle = key => {
+    const row = document.createElement('label');
+    row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:2px 0;cursor:pointer;';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = GameState.defeatedGrunts.includes(key);
+    cb.onchange = () => {
+      const i = GameState.defeatedGrunts.indexOf(key);
+      if (cb.checked && i < 0) GameState.defeatedGrunts.push(key);
+      else if (!cb.checked && i >= 0) GameState.defeatedGrunts.splice(i, 1);
+      refreshActiveScene();
+    };
+    row.appendChild(cb);
+    row.appendChild(document.createTextNode(key));
+    panel.appendChild(row);
+  };
+  panel.appendChild(section('Shelter exterior grunts (defeated)'));
+  ['gretchen', 'brad'].forEach(gruntToggle);
+  panel.appendChild(section('Shelter interior grunts (defeated)'));
+  ['todd', 'karen', 'kyle', 'janet', 'derek', 'pamela'].forEach(gruntToggle);
 
   // Items
   panel.appendChild(section('Items'));
@@ -176,8 +205,42 @@ function renderPanel() {
 
 function warp(w) {
   // Stop all running scenes, start the target.
+  if (w.setup) w.setup();
   game.scene.getScenes(true).forEach(s => s.scene.stop());
   game.scene.start(w.scene, w.data || {});
+}
+
+// Apply the same side effects a flag would have during real play, so toggling
+// a flag leaves the game in a coherent state (gear, party, etc.).
+function applyFlag(key, val) {
+  let visualChange = false;
+  if (key === 'metWuffington') {
+    GameState.items = val ? { collar: 5, treat: 10, squeakyToy: 1 } : { collar: 0, treat: 0, squeakyToy: 0 };
+  }
+  if (key === 'hasRidgeback') {
+    const RB = 'Rhodesian Ridgeback';
+    const has = GameState.party.some(d => d.breed === RB);
+    if (val && !has) {
+      GameState.ridgebackName = GameState.ridgebackName || 'Ridgeback';
+      GameState.party.push({ breed: RB, name: GameState.ridgebackName });
+    } else if (!val) {
+      GameState.party = GameState.party.filter(d => d.breed !== RB);
+      GameState.ridgebackName = null;
+    }
+    visualChange = true;   // the overworld Ridgeback sprite depends on this flag
+  }
+  if (visualChange) refreshActiveScene();
+  renderPanel();
+}
+
+// Restart the active overworld scene so flag-driven visuals re-evaluate.
+function refreshActiveScene() {
+  const sc = activeScene();
+  if (!sc || sc.scene.key === 'CatchScene') return;
+  const key = sc.scene.key;
+  const data = key === 'HomeScene' ? { skipIntro: true } : {};
+  game.scene.getScenes(true).forEach(s => s.scene.stop());
+  game.scene.start(key, data);
 }
 
 // ── Input & helpers ────────────────────────────────────────────────────────
