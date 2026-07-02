@@ -44,9 +44,11 @@ async function waitForFont() {
 
 function hideLoading() {
   const el = document.getElementById('loading');
-  if (!el || el.classList.contains('hidden')) return;
-  el.classList.add('hidden');
-  setTimeout(() => el.remove(), 600);   // remove after the fade
+  if (el) el.classList.add('hidden');   // keep in the DOM so it can be reshown between scenes
+}
+function showLoading() {
+  const el = document.getElementById('loading');
+  if (el) el.classList.remove('hidden');
 }
 
 async function boot() {
@@ -54,9 +56,11 @@ async function boot() {
   game = new Phaser.Game(config);
   if (import.meta.env?.DEV) { window.__game = game; window.__gs = GameState; }  // debug handles in dev only
 
-  // Hide the loading screen once the first scene has built its content.
-  window.addEventListener('game-scene-ready', hideLoading, { once: true });
-  // Safety net: never let the loading screen linger.
+  // Show the loading screen while a scene loads its assets; hide it once the
+  // scene has built its content. Reused between scenes (e.g. title -> game).
+  window.addEventListener('game-loading', showLoading);
+  window.addEventListener('game-scene-ready', hideLoading);
+  // Safety net: never let the initial loading screen linger.
   setTimeout(hideLoading, 6000);
 
   // Dev tools + URL deep-linking (?scene=…&skipIntro=1, ?dev=1)

@@ -30,6 +30,7 @@ export default class TitleScene extends Phaser.Scene {
       this._started = true;
       window.removeEventListener('keydown', keyStart);
       if (this.sound.locked) this.sound.unlock();   // unlock audio on the user gesture
+      window.dispatchEvent(new Event('game-loading'));   // reshow the loading screen during the (audio-heavy) load
       this.scene.start('HomeScene', { skipIntro: false });
     };
     // Listen on window directly — Phaser's key events need canvas focus, which
