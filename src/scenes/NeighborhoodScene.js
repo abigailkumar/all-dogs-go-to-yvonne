@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import DialogueBox from '../ui/DialogueBox.js';
 import { attachMenu } from '../ui/menu.js';
-import { GameState } from '../gameState.js';
+import { GameState, markDogSeen } from '../gameState.js';
 import {
   SPRITE_KEY, SPRITE_SCALE, IDLE_FRAME, WALK_SPEED, RUN_SPEED,
   loadYvonne, createYvonneAnims,
 } from '../player.js';
 import { TILE, COLS, ROWS, WALK, HOME_DOOR, WEST_EXIT_X } from '../data/neighborhoodCollision.js';
 import { loadBgm, playBgm } from '../audio/bgm.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
 
 const REACH = 40;
 const MAP_W = COLS * TILE;   // 768
@@ -88,7 +89,9 @@ const WUFF_GEAR = [
   { speaker: 'MRS. WUFFINGTON', text: "Oh! You must be Yvonne from next door. I've seen you through my window." },
   { speaker: 'MRS. WUFFINGTON', text: "Don't worry, that's not weird. It's called neighborhood watch and I take it very seriously." },
   { speaker: 'MRS. WUFFINGTON', text: "If you're after a dog, you'll need supplies. Here — take these." },
-  { speaker: '', text: "Yvonne received 5 Collars, a Squeaky Toy, and 10 Treats!" },
+  { speaker: '', text: "Yvonne received 5 Collars, a Squeaky Toy, and 10 Treats!", sfx: 'sfx_item' },
+  { speaker: 'MRS. WUFFINGTON', text: "Oh — and take this. A Dog Journal. It'll fill itself in as you meet dogs out there." },
+  { speaker: '', text: "Yvonne received the Dog Journal! (Check the menu.)", sfx: 'sfx_item' },
   { speaker: 'MRS. WUFFINGTON', text: "Run low on collars or treats? Just come back and see me — I've always got more." },
   { speaker: 'MRS. WUFFINGTON', text: "Now — that Rhodesian Ridgeback's been sitting by your house all morning. I think she's yours. Go say hi." },
 ];
@@ -112,6 +115,7 @@ export default class NeighborhoodScene extends Phaser.Scene {
   preload() {
     this.load.image('neighborhood', 'assets/images/neighborhood.png');
     loadBgm(this);
+    loadSfx(this);
     loadYvonne(this);
     NPCS.forEach(n => {
       if (n.file) this.load.image(n.sprite, n.file);
@@ -134,6 +138,7 @@ export default class NeighborhoodScene extends Phaser.Scene {
     this.add.image(0, 0, 'neighborhood').setOrigin(0, 0).setDepth(0).setDisplaySize(MAP_W, MAP_H);
     playBgm(this, 'neighborhood');
     this.events.on('resume', () => playBgm(this, 'neighborhood'));   // restore after a battle
+    playSfx(this, 'sceneChange');   // entered a new room
     this.cameras.main.setBounds(0, 0, MAP_W, MAP_H);
     createYvonneAnims(this);
 
@@ -306,7 +311,7 @@ export default class NeighborhoodScene extends Phaser.Scene {
   _goPark() {
     this._leaving = true;
     this.cameras.main.fadeOut(300);
-    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('ParkScene'));
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('ParkScene', { fromShelter: false }));
   }
 
   _tileWalkable(c, r) {
@@ -378,6 +383,8 @@ export default class NeighborhoodScene extends Phaser.Scene {
     // Other dogs — generic before gear, "pick one" after gear, "already chose" after catch.
     for (const dg of this.dogs)
       if (this._dist(this.px, this.py, dg.x, dg.y) < REACH) {
+        markDogSeen(dg.breed);   // interacting with it logs it in the journal
+        playSfx(this, 'dogGreet');
         if (dg.kind === 'lr' && dg.img) dg.img.setTexture(this.px < dg.x ? `${dg.sheet}_L` : `${dg.sheet}_R`);
         this._faceToward(dg.x, dg.y);
         if (!F.metWuffington)
@@ -411,7 +418,7 @@ export default class NeighborhoodScene extends Phaser.Scene {
   _talkWuffington() {
     const F = GameState.flags, I = GameState.items;
     if (!F.metWuffington)
-      return this._runSeq(WUFF_GEAR, () => { this._giveGear(); F.metWuffington = true; });
+      return this._runSeq(WUFF_GEAR, () => { this._giveGear(); F.metWuffington = true; F.hasJournal = true; });
     // Always top up the moment either collars or treats drop below max — this
     // takes priority over story lines so she never leaves you short on gear.
     if (I.collar < MAX_COLLAR || I.treat < MAX_TREAT)
@@ -468,6 +475,16 @@ export default class NeighborhoodScene extends Phaser.Scene {
     const next = () => {
       if (i >= lines.length) { this.dlg.hide(); this.dlgActive = false; onDone && onDone(); return; }
       const l = lines[i++]; this.dlg.show(l.speaker, l.text, next);
+      // A line can play an SFX and hold advancing until it finishes.
+      if (l.sfx && this.cache.audio.exists(l.sfx)) {
+        this.dlg.lock(true);
+        const snd = this.sound.add(l.sfx);
+        let done = false;
+        const unlock = () => { if (done) return; done = true; this.dlg.lock(false); try { snd.destroy(); } catch (e) {} };
+        snd.once('complete', unlock);
+        snd.play();
+        this.time.delayedCall(6000, unlock);   // backstop: never leave the box stuck
+      }
     };
     next();
   }

@@ -8,6 +8,7 @@ import {
 } from '../player.js';
 import { TILE, COLS, ROWS, WALK, SPAWN, EAST_EXIT_X, WEST_EXIT_X } from '../data/parkCollision.js';
 import { loadBgm, playBgm } from '../audio/bgm.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
 
 const REACH = 40;
 // Fountain flavor hotspot — an ellipse mirroring the collision shape, extended
@@ -105,6 +106,7 @@ export default class ParkScene extends Phaser.Scene {
   preload() {
     this.load.image('park', 'assets/images/park.png');
     loadBgm(this);
+    loadSfx(this);
     loadYvonne(this);
     // Directional NPC art (already at 40x40 display size — loaded straight to its
     // final texture key and drawn at scale 1, so no resampling touches the pixels).
@@ -129,6 +131,7 @@ export default class ParkScene extends Phaser.Scene {
     this.add.image(0, 0, 'park').setOrigin(0, 0).setDepth(0).setDisplaySize(MAP_W, MAP_H);
     playBgm(this, 'park');
     this.events.on('resume', () => playBgm(this, 'park'));   // restore after a battle
+    playSfx(this, 'sceneChange');   // entered a new room
     this.cameras.main.setBounds(0, 0, MAP_W, MAP_H);
     this.bushes = this._findBushes();   // interior bush collision clusters → Cut-gag hotspots
     // Bush by the shelter (west) entrance — touches the border tree line, so the

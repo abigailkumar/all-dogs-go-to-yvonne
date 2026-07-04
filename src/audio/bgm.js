@@ -21,6 +21,7 @@ export const TRACKS = {
   wild:        'assets/audio/wild_battle_music.mp3',
   trainer:     'assets/audio/trainer_battle_music.mp3',
   baronEnter:  'assets/audio/baron_enters_music.mp3',
+  alert:       'assets/audio/alert_music.mp3',
   baronBattle: 'assets/audio/baron_battle_music.mp3',
   caught:      'assets/audio/dog_caught.mp3',
   end1:        'assets/audio/end_music_1.mp3',

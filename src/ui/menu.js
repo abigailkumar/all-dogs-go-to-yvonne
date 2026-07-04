@@ -16,7 +16,9 @@ export function attachMenu(scene) {
     g.lineBetween(bx + 6, yy, bx + size - 6, yy);
   }
 
-  scene.add.rectangle(bx, by, size, size, 0xffffff, 0)
+  // Clickable zone, padded larger than the 24px icon so it's easy to hit.
+  const hit = 12;
+  scene.add.rectangle(bx - hit, 0, size + hit * 2, by + size + hit, 0xffffff, 0)
     .setOrigin(0, 0).setScrollFactor(0).setDepth(41)
     .setInteractive({ useHandCursor: true })
     .on('pointerdown', () => openMenu(scene));
@@ -26,7 +28,7 @@ export function attachMenu(scene) {
 
 function openMenu(scene) {
   if (scene.scene.isActive('MenuScene')) return;  // already open
-  if (scene.dlgActive || scene._leaving) return;  // not during dialogue / transitions
+  if (scene.dlgActive || scene._leaving || scene._cutscene || scene._encounter) return;  // not during dialogue / cutscenes / transitions
   scene.scene.pause();
   scene.scene.launch('MenuScene', { returnScene: scene.scene.key });
 }

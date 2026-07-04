@@ -4,6 +4,7 @@ import { attachMenu } from '../ui/menu.js';
 import { GameState } from '../gameState.js';
 import { SPRITE_KEY, SPRITE_SCALE, IDLE_FRAME, WALK_SPEED, RUN_SPEED, loadYvonne, createYvonneAnims } from '../player.js';
 import { loadBgm, playBgm } from '../audio/bgm.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
 
 // "Pawsitive Futures" — Act 3. Placeholder art for now (drawn with graphics);
 // Background art is "shelter_exterior.png", shown at 480x320; collision below was
@@ -90,6 +91,7 @@ export default class ShelterExteriorScene extends Phaser.Scene {
   preload() {
     loadYvonne(this);
     loadBgm(this);
+    loadSfx(this);
     this.load.image('shelter_exterior', 'assets/images/shelter_exterior.png');
     GRUNTS.forEach(g => {
       const folder = 'grunt_' + g.sprite.slice(-1);
@@ -109,6 +111,7 @@ export default class ShelterExteriorScene extends Phaser.Scene {
     GameState.flags.enteredShelter = true;
     playBgm(this, 'shelterExt');
     this.events.on('resume', () => playBgm(this, 'shelterExt'));   // restore after a battle
+    playSfx(this, 'sceneChange');   // entered a new room
     this.add.image(0, 0, 'shelter_exterior').setOrigin(0, 0).setDepth(0).setDisplaySize(MAP_W, MAP_H);
     createYvonneAnims(this);
 
@@ -221,12 +224,13 @@ export default class ShelterExteriorScene extends Phaser.Scene {
         g.img.setTexture(`${g.sprite}_${dir}`);
         this._faceToward(g.x, g.y);   // Yvonne turns to face the grunt
         if (g.beaten) return this._runSeq(this._named(g, g.idle));
+        playBgm(this, 'alert', { fade: false });   // alert music through the pre-battle dialogue
         if (g.key === 'gretchen') {
           const lines = this._named(g, g.talk);
           const pre = lines.slice(0, -1), last = lines.slice(-1);   // shove happens before her last line
-          return this._runSeq(pre, () => this._gretchenShove(g, dir, () => this._runSeq(last, () => this._gruntBattle(g))));
+          return this._runSeq(pre, () => this._gretchenShove(g, dir, () => this._runSeq(last, () => this._flashToBattle(g))));
         }
-        return this._runSeq(this._named(g, g.talk), () => this._gruntBattle(g));
+        return this._runSeq(this._named(g, g.talk), () => this._flashToBattle(g));
       }
     }
     // Shelter sign.
@@ -241,6 +245,14 @@ export default class ShelterExteriorScene extends Phaser.Scene {
   _named(g, lines) {
     const tag = g.name.toUpperCase();
     return lines.map(l => (l.speaker === 'GRUNT' ? { ...l, speaker: tag } : l));
+  }
+  // Three quick flashes + battle music, then the fight.
+  _flashToBattle(g) {
+    playBgm(this, 'trainer', { fade: false });
+    const cam = this.cameras.main;
+    let n = 0;
+    const one = () => { cam.flash(80, 255, 255, 255); if (++n < 3) this.time.delayedCall(110, one); else this.time.delayedCall(160, () => this._gruntBattle(g)); };
+    one();
   }
   _gruntBattle(g) {
     this.scene.pause();
@@ -285,6 +297,7 @@ export default class ShelterExteriorScene extends Phaser.Scene {
   // returns to her spot (still facing her), while Yvonne is pushed 20px the same way.
   _gretchenShove(g, dir, done) {
     this._cutscene = true;
+    this.time.delayedCall(100, () => playSfx(this, 'shove', { volume: 1.75 }));   // land on contact
     const [ux, uy] = this._dirVec(dir);
     const gx0 = g.x, gy0 = g.y;
     this.tweens.add({
@@ -316,7 +329,8 @@ export default class ShelterExteriorScene extends Phaser.Scene {
         const brad = this.grunts.find(x => x.key === 'brad');
         this._placeGrunt(brad, brad.door);
         brad.img.setTexture(`${brad.sprite}_${this._faceDir(brad)}`);   // face Yvonne before he speaks
-        this._runSeq(this._named(brad, brad.talk), () => { this._cutscene = false; this._gruntBattle(brad); });
+        playBgm(this, 'alert', { fade: false });   // alert music through Brad's dialogue
+        this._runSeq(this._named(brad, brad.talk), () => { this._cutscene = false; this._flashToBattle(brad); });
       };
       // If Yvonne is standing where Gretchen would step aside, Gretchen goes lower
       // instead — walking DOWN then RIGHT (not diagonally), and rendering above Yvonne.

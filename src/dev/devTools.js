@@ -33,6 +33,17 @@ const WARPS = [
       { breed: 'German Shepherd', name: GameState.shepherdName },
     ];
   } },
+  { label: '🎩 Baron battle (secret dog)',      scene: 'ShelterInteriorScene', data: { baronFight: true }, setup: () => {
+    GameState.flags.beatVonWoofer = false;
+    GameState.flags.rescuedShepherd = false;
+    GameState.flags.hasRidgeback = true;
+    GameState.ridgebackName = GameState.ridgebackName || 'Ridgeback';
+    GameState.party = [
+      { breed: 'Rhodesian Ridgeback', name: GameState.ridgebackName, nerve: 0 },
+      { breed: 'Doberman', name: 'Tank', nerve: 0 },
+      { breed: 'Husky', name: 'Blue', nerve: 0 },
+    ];
+  } },
   { label: '🎬 End credits / finale',           scene: 'CreditsScene', data: {} },
 ];
 

@@ -5,6 +5,7 @@ import { GRID_W, GRID_H, CELL, WALK } from '../data/homeCollision.js';
 import { GameState } from '../gameState.js';
 import { SPRITE_KEY, SPRITE_SCALE, IDLE_FRAME, loadYvonne, createYvonneAnims } from '../player.js';
 import { loadBgm, playBgm } from '../audio/bgm.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
 
 // ─── Layout constants ──────────────────────────────────────────────────────
 const ABIGAIL_POS  = { x: 192, y: 167 };   // seated on the left couch
@@ -39,31 +40,44 @@ function cellWalkable(x, y) {
 const OPENING = [
   { speaker: 'ABIGAIL', text: 'BAOBEI!! Sit down. I gotta tell you something.' },
   { speaker: 'ABIGAIL', text: "So, I've been thinking... About us. About this house. About the future." },
-  { speaker: 'YVONNE',  text: 'Uh oh.' },
-  { speaker: 'ABIGAIL', text: "No shh, wait. I've come to a conclusion." },
-  { speaker: 'ABIGAIL', text: 'We need a dog.' },
+  { speaker: 'YVONNE',  text: 'Uh oh. What did you do?' },
+  { speaker: 'ABIGAIL', text: "No no, nothing, I promise. I've just come to a conclusion..." },
+  { speaker: 'ABIGAIL', text: '...' },
+  { speaker: 'ABIGAIL', text: '......' },
+  { speaker: 'YVONNE',  text: 'Are you gonna tell me?' },
+  { speaker: 'ABIGAIL', text: 'Oh. Yes!' },
+  { speaker: 'ABIGAIL', text: 'Do you love me?' },
+  { speaker: 'YVONNE',  text: 'Yes, of course I love you! What is your conclusion?' },
+  { speaker: 'ABIGAIL', text: 'I love you too! And my conclusion is... that...' },
+  { speaker: 'ABIGAIL', text: 'We need a dog!' },
   { speaker: 'ABIGAIL', text: "Not just any dog, though. That's the thing. It has to be THE dog. The one. The right one." },
   { speaker: 'YVONNE',  text: 'What kind of dog?' },
   { speaker: 'ABIGAIL', text: "I can't tell you that." },
   { speaker: 'YVONNE',  text: '...Why not.' },
-  { speaker: 'ABIGAIL', text: "Because if I tell you, it becomes a transaction. You go, you get the dog, you come back. Fine. Whatever. But that's not what I'm asking for." },
+  { speaker: 'ABIGAIL', text: "Because if I tell you, it becomes a transaction. You go, you get the dog, you come back. Fine. But that's not what I'm asking for." },
   { speaker: 'ABIGAIL', text: "I'm asking you to FIND the dog. To feel it. To know in your bones that THIS is our dog, and bring it home." },
-  { speaker: 'YVONNE',  text: "Abigail. I'm going to need more information than 'feel it.'" },
+  { speaker: 'YVONNE',  text: 'Babeee. I\'m going to need more information than "feel it."' },
   { speaker: 'ABIGAIL', text: "Okay. Clues. I'll give you clues." },
   { speaker: 'ABIGAIL', text: "It's a dog." },
   { speaker: 'ABIGAIL', text: 'It has four legs.' },
   { speaker: 'YVONNE',  text: 'Those are not clues.' },
   { speaker: 'ABIGAIL', text: 'It is noble. It is loyal. It has a strong moral compass for a dog.' },
-  { speaker: 'ABIGAIL', text: "You will look at this dog and you will think: yes. That is Abigail's dog." },
-  { speaker: 'YVONNE',  text: 'What if I get the wrong dog?' },
-  { speaker: 'ABIGAIL', text: "You won't." },
-  { speaker: 'YVONNE',  text: 'But hypothetically—' },
-  { speaker: 'ABIGAIL', text: "You. Won't." },
-  { speaker: 'YVONNE',  text: 'Fine. But you owe me.' },
-  { speaker: 'ABIGAIL', text: "I'll make dinner for a week." },
-  { speaker: 'ABIGAIL', text: "...Okay two dinners. But they'll be GREAT dinners." },
-  { speaker: 'YVONNE',  text: "You're silly. It's a deal." },
-  { speaker: 'ABIGAIL', text: 'Thank youuu, babe, you\'re the best <3' },
+  { speaker: 'ABIGAIL', text: 'You will look at this dog and you will think: yes. That is the dog for Abigail.' },
+  { speaker: 'YVONNE',  text: 'Do you at least have a breed in mind?' },
+  { speaker: 'ABIGAIL', text: 'Nope.' },
+  { speaker: 'YVONNE',  text: 'Really?' },
+  { speaker: 'ABIGAIL', text: 'Yep.' },
+  { speaker: 'YVONNE',  text: 'So if I bring home a poodle?' },
+  { speaker: 'ABIGAIL', text: 'NO!' },
+  { speaker: 'ABIGAIL', text: 'Err, I mean, yeahhhh maybe, if it feels right.' },
+  { speaker: 'YVONNE',  text: 'Mhmm.' },
+  { speaker: 'ABIGAIL', text: 'Pleaaaseee.' },
+  { speaker: 'YVONNE',  text: "Okay okay, I'll go find a little doggo. Just for you. Because I love you." },
+  { speaker: 'ABIGAIL', text: "I promise I will take care of it and train it and feed it and run with it and groom it and give it little snacks and I'll even let you play with it!" },
+  { speaker: 'YVONNE',  text: '"Even?" It\'s going to be OUR dog.' },
+  { speaker: 'ABIGAIL', text: "Yes yes yes, of course, it will be OUR dog. I just mean I can do all the hard work and you can reap the benefits of having the best dog in the world." },
+  { speaker: 'YVONNE',  text: 'Deal.' },
+  { speaker: 'ABIGAIL', text: "Thank youuu, babe, you're the best." },
 ];
 
 // ─── Examine text for home objects ────────────────────────────────────────
@@ -193,6 +207,7 @@ export default class HomeScene extends Phaser.Scene {
     if (!this.textures.exists('shep_tr')) this.load.image('shep_tr', 'assets/images/shepherd/shepherd_tail_R.png');
     if (!this.textures.exists('ridge_home')) this.load.image('ridge_home', 'assets/images/rhodesian/rhodesian_idle_L.png');
     loadBgm(this);
+    loadSfx(this);
     loadYvonne(this);
     this.load.spritesheet(AB_KEY, 'assets/images/abigail.png', {
       frameWidth: AB_FW, frameHeight: AB_FH,
@@ -211,6 +226,7 @@ export default class HomeScene extends Phaser.Scene {
     // ── Background ───────────────────────────────────────────────────────────
     this.add.image(240, 160, 'house-interior').setDisplaySize(480, 320);
     playBgm(this, 'home');   // intro, free-roam, and the homecoming ending all use this
+    if (this._fromNeighborhood) playSfx(this, 'sceneChange');   // room change back home (not the opening/ending)
 
     // ── Abigail NPC (seated on the couch) ────────────────────────────────────
     this.abigail = this.add
@@ -410,7 +426,7 @@ export default class HomeScene extends Phaser.Scene {
     this._leaving = true;
     this.cameras.main.fadeOut(300);
     this.cameras.main.once('camerafadeoutcomplete', () => {
-      this.scene.start('NeighborhoodScene');
+      this.scene.start('NeighborhoodScene', { fromWest: false });
     });
   }
 

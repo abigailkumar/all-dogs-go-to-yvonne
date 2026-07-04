@@ -5,6 +5,7 @@ import { GameState } from '../gameState.js';
 import { SPRITE_KEY, SPRITE_SCALE, IDLE_FRAME, WALK_SPEED, RUN_SPEED, loadYvonne, createYvonneAnims } from '../player.js';
 import { IWALK } from '../data/shelterInteriorCollision.js';
 import { loadBgm, playBgm } from '../audio/bgm.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
 
 // Act 4 — shelter interior. Tall scrolling hall: enter at the bottom, push up
 // the entry corridor into the wide kennel room where the German Shepherd waits.
@@ -34,6 +35,22 @@ const SHEPHERD = { x: 225, y: 170 };
 const BARON_START = { x: 240, y: 648 };  // enters from the front (shelter entrance)
 const BARON_STOP  = { x: 240, y: 243 };  // squares up just below Yvonne
 const BARON_DOGS  = ['Doberman', 'Great Dane', 'Dalmatian', 'Shiba Inu'];
+
+// Exchange when Baron reveals his hidden Chinese Crested (played mid-battle).
+const BARON_SECRET_LINES = [
+  { speaker: 'BARON',  text: "Hmph. You may think you've won, but little did you know, I've got a secret weapon." },
+  { speaker: 'YVONNE', text: "You know you can't call your rich dad to bail you out of this, right?" },
+  { speaker: 'BARON',  text: "ENOUGH! Wait, how did you know my dad has money?" },
+  { speaker: 'YVONNE', text: "It really wasn't that hard to figure out." },
+  { speaker: 'BARON',  text: "You won't have any words left after you face my Chinese Crested dog!" },
+  { speaker: 'YVONNE', text: "...Okay. Bring it on out." },
+  { speaker: 'BARON',  text: "Ha, yes. I can see you shaking in your white Puma sneakers." },
+  { speaker: 'YVONNE', text: "Yep. Ahhh, I'm so scared." },
+  { speaker: 'BARON',  text: "You probably have no idea that this dog is so ugly it drives your dog's nerve up TWICE as fast!" },
+  { speaker: 'BARON',  text: "And it loves me so much that I can calm its nerves TWICE in a single encounter. You don't stand a chance." },
+  { speaker: 'YVONNE', text: "Let's just get this over with. Abigail has dinner waiting at home." },
+  { speaker: 'BARON',  text: "EN GARDE!" },
+];
 
 const GRUNTS = [
   { key: 'todd', x: 175, y: 606, sprite: 'grunt1', name: 'Grunt Todd', face: 'R',
@@ -100,6 +117,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
   preload() {
     loadYvonne(this);
     loadBgm(this);
+    loadSfx(this);
     if (!this.textures.exists('shelter_interior')) this.load.image('shelter_interior', 'assets/images/shelter_interior.png');
     if (!this.textures.exists('dog_statue_L')) this.load.image('dog_statue_L', 'assets/images/dog_statue/dog_statue_L.png');
     if (!this.textures.exists('dog_statue_R')) this.load.image('dog_statue_R', 'assets/images/dog_statue/dog_statue_R.png');
@@ -124,7 +142,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
     });
   }
 
-  create() {
+  create(data) {
     this._buildWalkGrid();
     this.add.image(0, 0, 'shelter_interior').setOrigin(0, 0).setDepth(0).setDisplaySize(MAP_W, MAP_H);
     // Decorative dog statues (native 80x80). Origin at the base; collide the
@@ -136,6 +154,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
     this.statues = [statueR, statueL];
     playBgm(this, 'shelterInt');
     this.events.on('resume', () => playBgm(this, 'shelterInt'));   // restore after a battle
+    playSfx(this, 'sceneChange');   // entered a new room
     createYvonneAnims(this);
     [['d', 'D'], ['l', 'L'], ['r', 'R'], ['u', 'U']].forEach(([lc, uc]) => {
       const key = `baron-walk-${lc}`;
@@ -176,6 +195,9 @@ export default class ShelterInteriorScene extends Phaser.Scene {
     this.baron = null;
     // If the Shepherd's already been collected, she's not in the kennel anymore.
     if (GameState.flags.rescuedShepherd) { this.shepherd.destroy(); this.shepherd = null; }
+
+    // Dev tools: jump straight into the Baron battle.
+    if (data && data.baronFight) this.time.delayedCall(200, () => this._devBaronFight());
 
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd = this.input.keyboard.addKeys({ up: 'W', down: 'S', left: 'A', right: 'D' });
@@ -256,8 +278,8 @@ export default class ShelterInteriorScene extends Phaser.Scene {
   _hallDialogue(side) {
     this.facing = side; this.player.setFrame(IDLE_FRAME[this.facing]);   // face the hallway
     const grey = side === 'left'
-      ? 'At the end of the hallway sits a sealed door. A sign on it says "Fur Processing Wing." in big red letters.'
-      : 'At the end of the hallway sits a sealed door. A sign on it says "Fight Ring." in big red letters.';
+      ? 'At the end of the hallway sits a sealed door. A sign on it says "Fur Processing Wing" in big red letters.'
+      : 'At the end of the hallway sits a sealed door. A sign on it says "Fight Ring" in big red letters.';
     const lines = [{ speaker: '', text: grey }];
     if (!GameState.flags.beatVonWoofer) {
       lines.push({ speaker: 'YVONNE', text: side === 'left'
@@ -329,6 +351,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
   _spotEncounter(g) {
     this._encounter = true;
     g._spotted = true;
+    playSfx(this, 'alert'); playBgm(this, 'alert', { fade: false });   // spotted! alert sting + music
     this._stopGruntMotion(g);
     // face Yvonne toward the grunt
     const dx = g.x - this.px, dy = g.y - this.py;
@@ -337,7 +360,20 @@ export default class ShelterInteriorScene extends Phaser.Scene {
     const ex = this.add.text(g.x, g.y - 42, '!', { fontFamily: '"Press Start 2P", monospace', fontSize: '14px', color: '#ffde00', stroke: '#000', strokeThickness: 3, padding: { top: 3 } })
       .setOrigin(0.5, 1).setDepth(12).setScale(0.6);
     this.tweens.add({ targets: ex, scale: 1, duration: 150, ease: 'Back.Out' });
-    this.time.delayedCall(650, () => { ex.destroy(); this._walkGruntToPlayer(g, () => this._runSeq(this._named(g, g.talk), () => this._gruntBattle(g))); });
+    this.time.delayedCall(650, () => { ex.destroy(); this._walkGruntToPlayer(g, () => this._runSeq(this._named(g, g.talk), () => this._flashToBattle(g))); });
+  }
+
+  // Three quick white flashes, then run the callback (transition into battle).
+  _flash3(cb) {
+    const cam = this.cameras.main;
+    let n = 0;
+    const one = () => { cam.flash(80, 255, 255, 255); if (++n < 3) this.time.delayedCall(110, one); else this.time.delayedCall(160, cb); };
+    one();
+  }
+  // After the challenge dialogue: battle music in, three quick flashes, then fight.
+  _flashToBattle(g) {
+    playBgm(this, 'trainer', { fade: false });
+    this._flash3(() => this._gruntBattle(g));
   }
 
   // Grunt walks in a straight line to ~30px from Yvonne, then faces her.
@@ -369,7 +405,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
     // Re-challenge Baron if he's out and undefeated (e.g. after a loss).
     if (this._bossActive && this.baron && this._dist(this.px, this.py, this.baron.x, this.baron.y) < REACH) {
       this._faceToward(this.baron.x, this.baron.y);
-      return this._runSeq([{ speaker: 'BARON VON WOOFER', text: "Back for more? How tenacious. EN GARDE, once more." }], () => this._baronBattle());
+      return this._runSeq([{ speaker: 'BARON VON WOOFER', text: "Back for more? How tenacious. EN GARDE, once more." }], () => this._flash3(() => this._baronBattle()));
     }
     for (const g of this.grunts) {
       if (this._dist(this.px, this.py, g.x, g.y) < REACH) {
@@ -482,15 +518,32 @@ export default class ShelterInteriorScene extends Phaser.Scene {
           { speaker: 'YVONNE', text: "You aren't a mastermind. You're a middle-management mistake who peaked in a high school drama club that didn't even want you. So I'm taking the dog, I'm taking your dignity, and if you so much as twitch in my direction, I will personally tell your tailor that you wear clip-on bow ties." },
           { speaker: '', text: "Baron Von Woofer gasps, clutching his chest as if physically stabbed." },
           { speaker: 'BARON VON WOOFER', text: "You will not leave with my Shepherd. Let us settle this the civilized way. EN GARDE." },
-        ], () => this._baronBattle());
+        ], () => this._flash3(() => this._baronBattle()));
       },
     });
+  }
+
+  // Dev tools entry: create Baron on the field (so the post-win flow works) and
+  // start the boss battle immediately, skipping the walk-in and pre-fight banter.
+  _devBaronFight() {
+    if (!this.baron)
+      this.baron = this.add.sprite(BARON_START.x, BARON_STOP.y, 'baron_walk_U', 0).setOrigin(0.5, 0.88).setDepth(6);
+    this.facing = 'down'; this.player.setFrame(IDLE_FRAME.down);
+    this._cutscene = false; this._bossActive = true;
+    this._flash3(() => this._baronBattle());
   }
 
   _baronBattle() {
     this.scene.pause();
     this.scene.launch('CatchScene', {
-      dogs: BARON_DOGS.map(b => ({ breed: b, front: DOG_FRONT[b] })),
+      dogs: [
+        ...BARON_DOGS.map(b => ({ breed: b, front: DOG_FRONT[b] })),
+        // Secret weapon — sent out last, hidden from the "dogs left" count, hits
+        // twice as hard and Baron can soothe it twice.
+        { breed: 'Chinese Crested', front: 'assets/images/chinese_crested/chinese_crested.png',
+          secret: true, nerveMult: 2, soothes: 2, scale: 0.6 },   // small breed → smaller sprite
+      ],
+      secretLines: BARON_SECRET_LINES,
       trainer: true, trainerName: 'Baron Von Woofer', introLines: [],
       trainerSprite: 'assets/images/baron/baron_battle.png',
       bgm: 'baronBattle',

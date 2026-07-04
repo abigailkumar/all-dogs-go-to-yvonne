@@ -1,11 +1,13 @@
-const FONT   = '"Press Start 2P", monospace';
-const BOX_X  = 8;
-const BOX_Y  = 232;
-const BOX_W  = 464;
-const BOX_H  = 80;
-const PAD    = 10;
-const DELAY  = 26; // ms per character
-const MAX_LINES = 4; // wrapped lines per page before the box paginates
+import Phaser from 'phaser';
+
+const FONT  = '"Press Start 2P", monospace';
+const BOX_X = 8;
+const BOX_Y = 232;
+const BOX_W = 464;
+const BOX_H = 80;
+const PAD   = 10;
+const DELAY = 26;        // ms per character
+const MAX_LINES = 3;     // wrapped lines per page before the box paginates
 
 // Dialogue-box color by speaker. main = border/name-tag, light = inner highlight.
 const COLORS = {
@@ -36,6 +38,8 @@ export default class DialogueBox {
     this._timer   = null;
     this._onNext  = null;
     this._visible = false;
+    this._locked  = false;      // when true, advancing is blocked (e.g. while an SFX plays)
+    this._lastSpeaker = null;   // for prefixing a speaker's name when they start talking
 
     // scrollFactor(0) pins these to the camera so the box stays on screen
     // even when the camera scrolls (e.g. the scrolling Neighborhood map).
@@ -49,20 +53,28 @@ export default class DialogueBox {
       })
       .setDepth(21).setVisible(false).setScrollFactor(0);
 
+    const bodyStyle = {
+      fontFamily: FONT,
+      fontSize: '10px',
+      color: '#3a3a52',
+      wordWrap: { width: BOX_W - PAD * 2 },
+      lineSpacing: 8,
+      padding: { top: 3, bottom: 1 },
+    };
     this.bodyText = scene.add
-      .text(BOX_X + PAD, BOX_Y + PAD, '', {
-        fontFamily: FONT,
-        fontSize: '8px',
-        color: '#1a1a2e',
-        wordWrap: { width: BOX_W - PAD * 2 },
-        lineSpacing: 8,
-        padding: { top: 3, bottom: 1 },
-      })
+      .text(BOX_X + PAD, BOX_Y + PAD, '', bodyStyle)
       .setDepth(21).setVisible(false).setScrollFactor(0);
 
+    // Overlay that recolors just the "SPEAKER:" prefix in the speaker's accent
+    // color. Sits exactly over the body's first characters (the font is
+    // monospace, so it aligns). Only shown on the first page of a speaker's turn.
+    this.prefixText = scene.add
+      .text(BOX_X + PAD, BOX_Y + PAD, '', bodyStyle)
+      .setDepth(22).setVisible(false).setScrollFactor(0);
+
     this.arrow = scene.add
-      .text(BOX_X + BOX_W - 16, BOX_Y + BOX_H - 16, '▼', {
-        fontFamily: FONT, fontSize: '7px', color: '#2040a0',
+      .text(BOX_X + BOX_W - 20, BOX_Y + BOX_H - 26, '▼', {
+        fontFamily: FONT, fontSize: '14px', color: '#2040a0',
       })
       .setDepth(21).setVisible(false).setScrollFactor(0);
 
@@ -78,9 +90,23 @@ export default class DialogueBox {
   // ── Public API ─────────────────────────────────────────────────────────────
 
   show(speaker, text, onNext) {
+    // Prepend the speaker's name (in caps) the first time they talk — at the
+    // start of a sequence or right after a different speaker. Consecutive lines
+    // from the same speaker aren't re-prefixed, and speaker-less narration (grey
+    // boxes) is never prefixed and resets the tracker.
+    let body = text || '';
+    this._prefixStr = '';
+    if (speaker && speaker !== this._lastSpeaker) {
+      this._prefixStr = `${speaker.toUpperCase()}:`;   // recolored via the overlay
+      body = `${this._prefixStr} ${body}`;
+    }
+    this._prefixLen = this._prefixStr.length;
+    this._lastSpeaker = speaker || null;
+
     this._onNext  = onNext || null;
     this._visible = true;
     this._color   = speakerColor(speaker);
+    this.prefixText.setColor('#' + this._color.main.toString(16).padStart(6, '0'));
 
     this.arrow.setColor('#' + this._color.main.toString(16).padStart(6, '0'));
     this._drawBox(speaker);
@@ -90,7 +116,7 @@ export default class DialogueBox {
     this.arrow.setVisible(false);
 
     // Split long copy into pages that fit the box, so monologues don't overflow.
-    const lines = this.bodyText.getWrappedText(text || '');
+    const lines = this.bodyText.getWrappedText(body);
     this._pages = [];
     for (let i = 0; i < lines.length; i += MAX_LINES)
       this._pages.push(lines.slice(i, i + MAX_LINES).join('\n').trimEnd());
@@ -104,6 +130,7 @@ export default class DialogueBox {
     this._idx    = 0;
     this._typing = true;
     this.bodyText.setText('');
+    this._paintPrefix(0);
     this.arrow.setVisible(false);
     if (this._timer) { this._timer.remove(); this._timer = null; }
     this._timer = this.scene.time.addEvent({
@@ -112,13 +139,17 @@ export default class DialogueBox {
   }
 
   advance() {
+    if (this._locked) return;   // held (e.g. until an SFX finishes)
     if (this._typing) { this._skipToEnd(); return; }
     if (this._page < this._pages.length - 1) { this._page++; this._startPage(); return; }
-    if (this._onNext) this._onNext();
+    // Null the callback before invoking so a stray extra advance (e.g. mashing
+    // confirm during a post-narrate delay) can't fire the same callback twice.
+    if (this._onNext) { const cb = this._onNext; this._onNext = null; this._advancing = true; cb(); this._advancing = false; }
   }
 
   hide() {
     this._visible = false;
+    this._lastSpeaker = null;   // next speaker to open the box will be re-prefixed
     this._render(false);
     this.gfx.clear();
     this.nameGfx.clear();
@@ -128,14 +159,18 @@ export default class DialogueBox {
   get visible() { return this._visible; }
   get typing()  { return this._typing;  }
 
+  lock(v) { this._locked = v; }   // block/unblock advancing
+
   // ── Private ────────────────────────────────────────────────────────────────
 
   _tick() {
     if (this._idx <= this._target.length) {
       this.bodyText.setText(this._target.slice(0, this._idx));
+      this._paintPrefix(this._idx);
       this._idx++;
     } else {
       this._typing = false;
+      this._paintPrefix();
       this.arrow.setVisible(true);
       if (this._timer) { this._timer.remove(); this._timer = null; }
     }
@@ -145,7 +180,21 @@ export default class DialogueBox {
     this._typing = false;
     if (this._timer) { this._timer.remove(); this._timer = null; }
     this.bodyText.setText(this._target);
+    this._paintPrefix();
     this.arrow.setVisible(true);
+  }
+
+  // Recolor the "SPEAKER:" prefix in the accent color by overlaying it on the
+  // body's first characters. Only on page 0; tracks the typewriter reveal.
+  _paintPrefix(revealed) {
+    if (this._visible && this._page === 0 && this._prefixStr) {
+      const n = revealed == null ? this._prefixLen : Math.min(revealed, this._prefixLen);
+      this.prefixText.setText(this._prefixStr.slice(0, n));
+      this.prefixText.setVisible(true);
+    } else {
+      this.prefixText.setText('');
+      this.prefixText.setVisible(false);
+    }
   }
 
   _drawBox(speaker) {
@@ -176,6 +225,6 @@ export default class DialogueBox {
     this.nameGfx.setVisible(v);
     this.nameText.setVisible(v);
     this.bodyText.setVisible(v);
-    if (!v) this.arrow.setVisible(false);
+    if (!v) { this.arrow.setVisible(false); this.prefixText.setVisible(false); }
   }
 }

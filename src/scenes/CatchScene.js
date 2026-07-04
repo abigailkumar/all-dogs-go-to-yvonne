@@ -1,8 +1,17 @@
 import Phaser from 'phaser';
 import DialogueBox from '../ui/DialogueBox.js';
-import { GameState } from '../gameState.js';
+import { GameState, markDogSeen } from '../gameState.js';
 import { loadDogPortraits, drawDogList } from '../ui/dogList.js';
 import { loadBgm, playBgm } from '../audio/bgm.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
+
+// Big breeds growl deep (bd), everyone else (incl. the Chinese Crested) yips (sd).
+const BIG_BREEDS = ['Rhodesian Ridgeback', 'Husky', 'German Shepherd', 'Dalmatian', 'Great Dane', 'Doberman', 'Golden Retriever'];
+function growl(breed) { const big = BIG_BREEDS.includes(breed); return { key: big ? 'bdGrowl' : 'sdGrowl', vol: big ? 0.5 : 0.75 }; }
+
+// Per-breed art tweaks so front/back sprites read at a consistent size.
+const FRONT_SCALE = { 'Beagle': 0.75, 'Shiba Inu': 0.8, 'Corgi': 0.8 };
+const BACK_SCALE  = { 'Rhodesian Ridgeback': 1.2 };
 
 const DOG_SEL_ROWS = 3;   // dogs visible before the dominate-select list scrolls
 
@@ -16,7 +25,7 @@ const MAX_NAME = 12;
 const HERO_OFF = -240;   // off-screen-left x for sprite slides
 
 const WILD = { x: 352, feet: 178, plat: { cx: 352, cy: 174, rx: 150, ry: 40 } };
-const HERO = { x: 104, feet: 300, plat: { cx: 104, cy: 296, rx: 178, ry: 48 } };
+const HERO = { x: 104, feet: 250, plat: { cx: 104, cy: 246, rx: 178, ry: 48 } };
 
 const FOLDER = {
   'Rhodesian Ridgeback': 'rhodesian', 'Golden Retriever': 'golden', 'Beagle': 'beagle',
@@ -31,6 +40,7 @@ export default class CatchScene extends Phaser.Scene {
 
   preload() {
     loadBgm(this);
+    loadSfx(this);
     // Opponent dog roster: explicit `dogs:[{breed,front}]`, or a single wild dog.
     this.oppDogs = (this.args.dogs && this.args.dogs.length)
       ? this.args.dogs
@@ -76,7 +86,11 @@ export default class CatchScene extends Phaser.Scene {
     this._soothedThisBattle = new Set();              // your dogs soothed this battle (once each)
     this.sootheRate = this.args.sootheRate ?? (this.args.trainer ? 0.25 : 0);  // opponent soothe chance
     this.soothePerDog = !!this.args.soothePerDog;     // Baron: one soothe per dog; others: one total
-    this._oppSoothed = false; this._oppSoothedDogs = new Set();
+    this._oppSoothed = false; this._oppSootheCount = {};   // opponent soothes used, per dog index
+    // Secret dog (Baron's Chinese Crested): sent out last, and NOT counted in the
+    // "dogs left" tally so it stays a surprise.
+    this._normalCount = this.oppDogs.filter(d => !d.secret).length;
+    this._secretIdx   = this.oppDogs.findIndex(d => d.secret);
     this.canDominate = GameState.party.length > 0 && !!FOLDER[GameState.party[0].breed];
     this.dogName  = this.canDominate ? GameState.party[0].name : 'your dog';
     this.trainer     = !!this.args.trainer;          // grunt/boss battle (no catching)
@@ -89,7 +103,7 @@ export default class CatchScene extends Phaser.Scene {
     // Opponent dog sprite (the current dog). For a trainer battle the dog waits
     // off-screen and the grunt's battle sprite shows first, then slides out.
     this.wild = this.add.image(WILD.x, WILD.feet, this._trimTexture(this.wildKey, this.wildKey + '_t')).setOrigin(0.5, 1).setDepth(3);
-    this._fit(this.wild, 150, 118);
+    this._fit(this.wild, 150 * this._oppScale, 118 * this._oppScale);
     this._trainerShown = this.trainer && this.trainerKey && this.textures.exists(this.trainerKey);
     if (this._trainerShown) {
       this.wild.setVisible(false).setX(W + 140);
@@ -146,8 +160,8 @@ export default class CatchScene extends Phaser.Scene {
       { key: 'SOOTHE', label: () => `Soothe x${this._soothedThisBattle.has(this.activeIdx) ? 0 : 1}` },
     ];
     if (!this.trainer) o.push({ key: 'CATCH', label: 'Catch' });   // can't catch a trainer's dog
-    o.push({ key: 'RUN', label: 'Run' });
     if (GameState.party.length >= 2) o.push({ key: 'SWITCH', label: 'Switch dog' });
+    if (!this.trainer) o.push({ key: 'RUN', label: 'Run' });   // can't run from trainers
     return o;
   }
   _modeOpts() {
@@ -167,9 +181,15 @@ export default class CatchScene extends Phaser.Scene {
     this.oppIdx = i;
     const d = this.oppDogs[i];
     this.breed = d.breed;
+    markDogSeen(d.breed);   // log every dog you face in the journal
     this.wildKey = 'wild_' + d.breed.replace(/\s+/g, '_');
     this.scare = 0;
+    if (this._scareBar) this._scareBar._shown = 0;   // new opponent: don't slide from the last one
+    this._oppNerveMult = d.nerveMult || 1;   // this dog raises your nerve this much faster
+    this._oppSootheMax = d.soothes  || 1;    // how many times the opponent can soothe this dog
+    this._oppScale     = (d.scale || 1) * (FRONT_SCALE[d.breed] || 1);   // render smaller/larger
   }
+  _growl(breed) { playSfx(this, BIG_BREEDS.includes(breed) ? 'bdBark' : 'sdBark'); }   // dog enters → its bark
   _sendOutDog() {
     // The grunt sends out their first dog: grunt slides off, dog slides in.
     this._narrate([{ speaker: '', text: `${this.trainerName} sent out ${this.breed.toUpperCase()}!` }], () => {
@@ -181,6 +201,7 @@ export default class CatchScene extends Phaser.Scene {
       this.tweens.add({ targets: this.wild, x: WILD.x, duration: 300, ease: 'Quad.easeOut' });
       this._setWildBreedText();
       this._showWildInfo(true);
+      this._growl(this.breed);
       this._toMenu();
     });
   }
@@ -190,14 +211,58 @@ export default class CatchScene extends Phaser.Scene {
     this._updateScare();
     this._narrate([{ speaker: '', text: `${this.trainerName} sent out ${this.breed.toUpperCase()}!` }], () => {
       this.wild.setTexture(this._trimTexture(this.wildKey, this.wildKey + '_t'));
-      this._fit(this.wild, 150, 118);
+      this._fit(this.wild, 150 * this._oppScale, 118 * this._oppScale);
       this.wild.setOrigin(0.5, 1).setVisible(true).setPosition(W + 140, WILD.feet);
       this.tweens.add({ targets: this.wild, x: WILD.x, duration: 300, ease: 'Quad.easeOut' });
       this._setWildBreedText();
+      this._showWildInfo(true);   // ensure the SCARE bar is visible (may have been hidden by a cutscene)
+      this._growl(this.breed);
       // Offer a free swap before the next round if you have another usable dog.
       if (this._aliveDogs().length >= 2) this._keepOrSwitch();
       else this._toMenu();
     });
+  }
+
+  // Baron's secret weapon: after his last visible dog falls, both trainers step
+  // back onto the field for an exchange, then he sends out the hidden dog.
+  _secretIntro() {
+    this._showWildInfo(false);
+    this._showDogInfo(false);
+    // Beaten dog slinks off-right.
+    const dog = this.wild;
+    this.tweens.add({ targets: dog, x: W + 160, duration: 260, ease: 'Quad.easeIn', onComplete: () => dog.setVisible(false) });
+    // Yvonne's dog steps aside; Yvonne herself walks back on.
+    if (this.heroD.visible)
+      this.tweens.add({ targets: this.heroD, x: HERO_OFF, duration: 260, ease: 'Quad.easeIn', onComplete: () => this.heroD.setVisible(false) });
+    this.heroY.setVisible(true).setX(HERO_OFF);
+    this.tweens.add({ targets: this.heroY, x: HERO.x, duration: 300, ease: 'Quad.easeOut' });
+    // Baron strides back in on the opponent side.
+    const bk = this._trimTexture(this.trainerKey, this.trainerKey + '_t');
+    this.baronSpr = this.add.image(W + 160, WILD.feet, bk).setOrigin(0.5, 1).setDepth(3);
+    this._fit(this.baronSpr, 132, 150);
+    this.tweens.add({
+      targets: this.baronSpr, x: WILD.x, duration: 320, ease: 'Quad.easeOut',
+      onComplete: () => this._narrate(this.args.secretLines || [], () => {
+        this.tweens.add({
+          targets: this.baronSpr, x: W + 160, duration: 260, ease: 'Quad.easeIn',
+          onComplete: () => {
+            this.baronSpr.destroy(); this.baronSpr = null;
+            this._restoreDominateThenSend();
+          },
+        });
+      }),
+    });
+  }
+
+  // Bring Yvonne's active dog back onto the field, then send out the secret dog.
+  _restoreDominateThenSend() {
+    const f  = FOLDER[GameState.party[this.activeIdx].breed];
+    const bk = this._trimTexture('pback_' + f, 'pback_' + f + '_t');
+    this.heroD.setTexture(bk); { const s = BACK_SCALE[GameState.party[this.activeIdx]?.breed] || 1; this._fit(this.heroD, 118 * s, 150 * s); }
+    this.heroD.setOrigin(0.5, 1).setPosition(HERO_OFF, HERO.feet).setVisible(true);
+    this.tweens.add({ targets: this.heroY, x: HERO_OFF, duration: 260, ease: 'Quad.easeIn', onComplete: () => this.heroY.setVisible(false) });
+    this.tweens.add({ targets: this.heroD, x: HERO.x, duration: 280, ease: 'Quad.easeOut',
+      onComplete: () => { this._showDogInfo(true); this._nextOppDog(); } });
   }
   _keepOrSwitch() {
     this.state = 'menu';
@@ -224,10 +289,15 @@ export default class CatchScene extends Phaser.Scene {
     this.activeIdx = idx;
     this.dogName = GameState.party[idx].name;
     this.mode = 'dominate';
-    this._showDogInfo(true);
-    this._slideToDominate();
     const after = next || (() => this._toMenu());
-    this._narrate([{ speaker: 'YVONNE', text: `Let's go ${this.dogName}!` }], after);
+    // Yvonne calls out first; only after that line is dismissed do we swap her
+    // sprite for the dog and (for a trainer) let the opponent send theirs out.
+    this._narrate([{ speaker: 'YVONNE', text: `Let's go ${this.dogName}!` }], () => {
+      this._showDogInfo(true);
+      this._slideToDominate();
+      this._growl(GameState.party[this.activeIdx]?.breed);
+      this.time.delayedCall(320, after);   // let the swap finish before continuing
+    });
   }
   _toMenu() {
     this.state = 'menu';
@@ -251,7 +321,7 @@ export default class CatchScene extends Phaser.Scene {
     if (this.state === 'menu') { this._showMenu(false); this._pick(this.opts[this.sel].key); }
   }
   _pick(key) {
-    if (key === 'RUN') return this._narrate([{ speaker: 'YVONNE', text: `Maybe another time.` }], () => this._finish('ran'));
+    if (key === 'RUN') { playSfx(this, 'run'); return this._narrate([{ speaker: 'YVONNE', text: `Maybe another time.` }], () => this._finish('ran')); }
     if (key === 'KEEP') return this._toMenu();                       // keep current dog out
     if (key === 'SWITCHNOW') return this._openDogSelect('switchfree'); // free pre-round swap
     if (this.mode === null) {                      // mode-select
@@ -271,11 +341,13 @@ export default class CatchScene extends Phaser.Scene {
       if (GameState.items.collar <= 0)
         return this._narrate([{ speaker: '', text: `You're out of collars! Mrs. Wuffington can spare more.` }], () => this._toMenu());
       GameState.items.collar--;
-      if (Math.random() * 100 < this.catchPct)
-        return this._narrate([
-          { speaker: '', text: `You slip the collar on... click!` },
-          { speaker: '', text: `Gotcha! You caught the ${this.breed.toUpperCase()}!` },
-        ], () => this._promptNickname());
+      if (Math.random() * 100 < this.catchPct) {
+        playSfx(this, 'dogCollar', { volume: 3 });   // boosted — source file is quiet
+        return this._narrate([{ speaker: '', text: `You slip the collar on... click!` }], () => {
+          playBgm(this, 'caught', { fade: false });   // catch jingle starts on the "Gotcha!" beat
+          this._narrate([{ speaker: '', text: `Gotcha! You caught the ${this.breed.toUpperCase()}!` }], () => this._promptNickname());
+        });
+      }
       this.scare += 12;
       return this._narrate([{ speaker: '', text: `Argh! The ${this.breed} wriggled out of the collar!` }], () => this._catchEndTurn());
     }
@@ -285,13 +357,15 @@ export default class CatchScene extends Phaser.Scene {
       GameState.items.treat--;
       this.catchPct = Math.min(92, this.catchPct + 15);
       this.scare = Math.max(0, this.scare - 4);
-      return this._narrate([{ speaker: '', text: `You toss a treat. The ${this.breed} warms to you. (Easier to collar!)` }], () => this._catchEndTurn());
+      playSfx(this, 'treat', { volume: 1.75 });
+      return this._narrate([{ speaker: '', text: `You toss a treat. The ${this.breed} warms to you.` }], () => this._catchEndTurn());
     }
     // TOY
     if (GameState.items.squeakyToy <= 0)
       return this._narrate([{ speaker: '', text: `You don't have a squeaky toy.` }], () => this._toMenu());
     this.catchPct = Math.min(96, this.catchPct + 24);
     this.scare += 16;
+    playSfx(this, 'squeak');
     return this._narrate([{ speaker: '', text: `SQUEAK! The ${this.breed} is fascinated... but jumpier now.` }], () => this._catchEndTurn());
   }
   _catchEndTurn() {
@@ -308,12 +382,14 @@ export default class CatchScene extends Phaser.Scene {
     if (key === 'SWITCH') return this._openDogSelect('switch');
     if (key === 'SOOTHE') return this._soothe();
     const lunge = key === 'LUNGE';
+    this._growlGuard = !lunge;   // Growl steadies the dog → softens the next retaliation
     this._attackAnim(this.heroD, +1);                                // your dog lunges toward the wild
+    { const gr = growl(GameState.party[this.activeIdx]?.breed); playSfx(this, gr.key, { volume: gr.vol }); }
     this.scare = Math.min(100, this.scare + Math.round((lunge ? 27 : 15) * this.scareMult));
     this._updateScare();
     const msg = lunge
       ? `${this.dogName} lunges with a sharp bark! The ${this.breed} yelps and gives ground.`
-      : `${this.dogName} growls low and steady. The ${this.breed} flattens its ears.`;
+      : `${this.dogName} growls low and steady, finding its courage. The ${this.breed} flattens its ears — and ${this.dogName} stands braced to shrug off the next hit.`;
     this._narrate([{ speaker: '', text: msg }], () => this._wildRetaliate());
   }
   // Soothe the active dog: fully clears its nerve. Once per dog per battle, and
@@ -322,35 +398,52 @@ export default class CatchScene extends Phaser.Scene {
     if (this._soothedThisBattle.has(this.activeIdx))
       return this._narrate([{ speaker: '', text: `You've already soothed ${this.dogName} this battle.` }], () => this._toMenu());
     this._soothedThisBattle.add(this.activeIdx);
+    playSfx(this, 'dogSoothe', { volume: 1.75 });
     this.nerve = 0; this._updateNerve();
     this._narrate([{ speaker: '', text: `You take a moment to soothe ${this.dogName}. Its nerve settles completely.` }], () => this._wildRetaliate());
   }
 
   _canOppSoothe() {
-    return this.sootheRate > 0 && (this.soothePerDog ? !this._oppSoothedDogs.has(this.oppIdx) : !this._oppSoothed);
+    return this.sootheRate > 0 && (this.soothePerDog
+      ? (this._oppSootheCount[this.oppIdx] || 0) < this._oppSootheMax
+      : !this._oppSoothed);
   }
 
   _wildRetaliate() {
     if (this.scare >= 100) {
+      playSfx(this, 'dogWhine');   // opponent loses its nerve / backs down
       if (this.trainer) {
-        if (this.oppIdx < this.oppDogs.length - 1)
-          return this._narrate([{ speaker: '', text: `The ${this.breed} backs down! ${this.trainerName} has ${this.oppDogs.length - this.oppIdx - 1} dog(s) left.` }], () => this._nextOppDog());
+        const isSecret = this.oppIdx === this._secretIdx;
+        // More visible dogs to come — reveal only the non-secret count.
+        if (!isSecret && this.oppIdx < this._normalCount - 1)
+          return this._narrate([{ speaker: '', text: `The ${this.breed} backs down! ${this.trainerName} has ${this._normalCount - this.oppIdx - 1} dog(s) left.` }], () => this._nextOppDog());
+        // Last visible dog is down but a secret dog is waiting → surprise cutscene.
+        if (!isSecret && this._secretIdx >= 0)
+          return this._narrate([{ speaker: '', text: `The ${this.breed} backs down!` }], () => this._secretIntro());
         return this._narrate([{ speaker: '', text: `The ${this.breed} backs down — ${this.trainerName} is defeated!` }], () => this._finish('won'));
       }
       return this._narrate([{ speaker: '', text: `The ${this.breed} backs down and slinks off. (It'll return if you leave and come back.)` }], () => this._finish('fled'));
     }
     // The trainer may spend their turn soothing their dog (clears its scare).
     if (this.trainer && this.scare >= 45 && this._canOppSoothe() && Math.random() < this.sootheRate) {
-      if (this.soothePerDog) this._oppSoothedDogs.add(this.oppIdx); else this._oppSoothed = true;
+      if (this.soothePerDog) this._oppSootheCount[this.oppIdx] = (this._oppSootheCount[this.oppIdx] || 0) + 1;
+      else this._oppSoothed = true;
       this.scare = 0; this._updateScare();
+      playSfx(this, 'dogSoothe', { volume: 1.75 });
+      this._growlGuard = false;   // brace is spent even though no hit landed
       return this._narrate([{ speaker: '', text: `${this.trainerName} soothes their ${this.breed}! Its scare melts away.` }], () => this._toMenu());
     }
     // Opponent's turn: it snaps back, raising the active dog's (persistent) nerve.
     this._attackAnim(this.wild, -1);
-    this.nerve = Math.min(100, this.nerve + Math.round(this._rand(11, 18) * this.nerveMult));
+    { const gr = growl(this.breed); playSfx(this, gr.key, { volume: gr.vol }); }   // opponent's retaliation
+    let gain = Math.round(this._rand(11, 18) * this.nerveMult * this._oppNerveMult);
+    if (this._growlGuard) gain = Math.max(0, gain - 8);   // Growl braced the dog this turn
+    this._growlGuard = false;
+    this.nerve = Math.min(100, this.nerve + gain);
     this._updateNerve();
     this._narrate([{ speaker: '', text: `The ${this.breed} snaps back at ${this.dogName}!` }], () => {
       if (this.nerve >= 100) {
+        playSfx(this, 'dogWhine');   // your dog loses its nerve
         const alive = this._aliveDogs();   // active is now maxed, so it's excluded
         return this._narrate([{ speaker: '', text: `${this.dogName} loses its nerve and won't keep fighting!` }], () => {
           if (alive.length) return this._openDogSelect('forced');   // must send another dog
@@ -367,7 +460,7 @@ export default class CatchScene extends Phaser.Scene {
   _slideToDominate() {
     const f = FOLDER[GameState.party[this.activeIdx].breed];
     const bk = this._trimTexture('pback_' + f, 'pback_' + f + '_t');
-    this.heroD.setTexture(bk); this._fit(this.heroD, 118, 150);
+    this.heroD.setTexture(bk); { const s = BACK_SCALE[GameState.party[this.activeIdx]?.breed] || 1; this._fit(this.heroD, 118 * s, 150 * s); }
     this.heroD.setOrigin(0.5, 1).setPosition(HERO_OFF, HERO.feet).setVisible(true);
     this.tweens.add({ targets: this.heroY, x: HERO_OFF, duration: 260, ease: 'Quad.easeIn',
       onComplete: () => this.heroY.setVisible(false) });
@@ -543,7 +636,7 @@ export default class CatchScene extends Phaser.Scene {
   }
   _showWildInfo(v) { this._wildInfo.forEach(o => o.setVisible(v)); }
   _setWildBreedText() { this._wildBreedText.setText(this.breed); }
-  _updateScare() { this._bar(this.scareGfx, this._scareBar, this.scare); }
+  _updateScare() { this._animBar(this.scareGfx, this._scareBar, this.scare); }
 
   _drawDogInfo() {
     const x = 268, y = 196, w = 196, h = 40;
@@ -558,17 +651,28 @@ export default class CatchScene extends Phaser.Scene {
   _showDogInfo(v) {
     this.dogInfoGfx.setVisible(v); this.dogNameText.setVisible(v).setText(this.dogName);
     this.dogNerveLabel.setVisible(v); this.nerveGfx.setVisible(v);
-    if (v) this._updateNerve();
+    if (v) { this._nerveBar._shown = this.nerve; this._updateNerve(); }   // snap to this dog's nerve on show
   }
-  _updateNerve() { this._bar(this.nerveGfx, this._nerveBar, this.nerve); }
+  _updateNerve() { this._animBar(this.nerveGfx, this._nerveBar, this.nerve); }
 
   _bar(gfx, b, val) {
     gfx.clear();
     gfx.fillStyle(0x000000, 0.25); gfx.fillRect(b.x, b.y, b.w, b.h);
     const pct = Phaser.Math.Clamp(val / 100, 0, 1);
-    const col = pct < 0.5 ? 0x6cc24a : (pct < 0.8 ? 0xe0a040 : 0xd03030);
+    const col = pct < 0.5 ? 0x6cc24a : (pct < 0.8 ? 0xe0a040 : 0xd03030);   // color by shown value
     gfx.fillStyle(col, 1); gfx.fillRect(b.x, b.y, b.w * pct, b.h);
     gfx.lineStyle(1, 0x2a2a3a, 1); gfx.strokeRect(b.x, b.y, b.w, b.h);
+  }
+  // Tween the fill from its shown value to the target, redrawing (and recoloring) each frame.
+  _animBar(gfx, b, target) {
+    if (b._shown == null) b._shown = target;   // first draw snaps
+    if (b._tween) b._tween.stop();
+    const s = { v: b._shown };
+    b._tween = this.tweens.add({
+      targets: s, v: target, duration: 300, ease: 'Quad.easeOut',
+      onUpdate: () => { b._shown = s.v; this._bar(gfx, b, s.v); },
+      onComplete: () => { b._shown = target; this._bar(gfx, b, target); },
+    });
   }
 
   // ── Dynamic menu (2 cols x up to 3 rows) ───────────────────────────────────
@@ -592,8 +696,8 @@ export default class CatchScene extends Phaser.Scene {
     this.menuTexts = this._slotPos.map(([x, y]) => this.add.text(x, y, '', { fontFamily: FONT, fontSize: '8px', color: '#1a1a2e', padding: { top: 2 } }).setDepth(21).setVisible(false));
     this.cursor = this.add.text(0, 0, '▶', { fontFamily: FONT, fontSize: '8px', color: '#2040a0', padding: { top: 2 } }).setDepth(21).setVisible(false);
     // Edge carets indicate more pages above / below.
-    this.caretUp   = this.add.text(358, 250, '▲', { fontFamily: FONT, fontSize: '6px', color: '#2040a0', padding: { top: 2 } }).setOrigin(0.5, 0).setDepth(21).setVisible(false);
-    this.caretDown = this.add.text(358, 309, '▼', { fontFamily: FONT, fontSize: '6px', color: '#2040a0', padding: { top: 2 } }).setOrigin(0.5, 1).setDepth(21).setVisible(false);
+    this.caretUp   = this.add.text(460, 250, '▲', { fontFamily: FONT, fontSize: '12px', color: '#2040a0', padding: { top: 2 } }).setOrigin(0.5, 0).setDepth(21).setVisible(false);
+    this.caretDown = this.add.text(460, 305, '▼', { fontFamily: FONT, fontSize: '12px', color: '#2040a0', padding: { top: 2 } }).setOrigin(0.5, 1).setDepth(21).setVisible(false);
   }
   _setMenu(opts, prompt) { this.opts = opts; this.sel = 0; this.promptText.setText(prompt); this._renderMenu(); }
   _renderMenu() {
@@ -656,7 +760,6 @@ export default class CatchScene extends Phaser.Scene {
   // Pokémon-style: center the caught dog, then ask Yes/No to nickname it.
   _promptNickname() {
     this.state = 'nickprompt';
-    playBgm(this, 'caught', { fade: false });   // catch jingle through the naming flow until exit
     this.nickSel = 0;                       // 0 = Yes, 1 = No
     this._showMenu(false); this.dlg.hide();
 

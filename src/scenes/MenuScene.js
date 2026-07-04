@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GameState } from '../gameState.js';
-import { loadDogPortraits, drawDogList, DOG_PORTRAIT, VISIBLE_DOGS } from '../ui/dogList.js';
+import { loadDogPortraits, drawDogList, dogPortraitKey, DOG_PORTRAIT, VISIBLE_DOGS } from '../ui/dogList.js';
+import { JOURNAL_ORDER, DOG_BIOS } from '../ui/dogJournal.js';
+import { loadSfx, playSfx } from '../audio/sfx.js';
 
 // Pause-menu overlay. Launched by the overworld scenes (which pause themselves)
 // via the menu button / ESC key — see ui/menu.js. Resumes the caller on close.
@@ -12,16 +14,10 @@ const MAIN = 0x2040a0, LIGHT = 0x6878c8, MAIN_HEX = '#2040a0';
 
 const ITEM_ICON = 32;   // item icons in the Items list (no resize)
 const DOG_ROWS = 3;     // dog rows visible above the fixed Back footer
+const JOURNAL_ROWS = 3; // journal entries visible before scrolling
 
 // Item key -> icon filename in assets/images/items_menu/.
 const ITEM_ICON_FILE = { collar: 'collar', treat: 'treats', squeakyToy: 'toy' };
-
-const MAIN_OPTIONS = [
-  { key: 'dogs',  label: 'Dogs'  },
-  { key: 'items', label: 'Items' },
-  { key: 'music', label: 'Music' },
-  { key: 'exit',  label: 'Exit'  },
-];
 
 const ITEMS = [
   { key: 'collar',     label: 'Collars',     color: 0x8a5a2b },
@@ -34,10 +30,14 @@ export default class MenuScene extends Phaser.Scene {
 
   preload() {
     loadDogPortraits(this);
+    loadSfx(this);
     for (const key in ITEM_ICON_FILE) {
       const k = `itemicon_${key}`;
       if (!this.textures.exists(k)) this.load.image(k, `assets/images/items_menu/${ITEM_ICON_FILE[key]}.png`);
     }
+    // Chinese Crested has no dedicated menu portrait — fall back to its battle art.
+    if (!this.textures.exists('journal_crested'))
+      this.load.image('journal_crested', 'assets/images/chinese_crested/chinese_crested.png');
   }
 
   create(data = {}) {
@@ -63,12 +63,21 @@ export default class MenuScene extends Phaser.Scene {
     this._render();
   }
 
+  // Main-menu options; the Dog Journal only appears once Mrs. W gives it.
+  _opts() {
+    const o = [{ key: 'dogs', label: 'Dogs' }];
+    if (GameState.flags.hasJournal) o.push({ key: 'journal', label: 'Dog Journal' });
+    o.push({ key: 'items', label: 'Items' }, { key: 'music', label: 'Music' }, { key: 'exit', label: 'Exit' });
+    return o;
+  }
+
   // ── navigation ───────────────────────────────────────────────────────────
   _move(d) {
     if (this.relConfirm) { this.relSel = (this.relSel + d + 2) % 2; this._render(); return; }
     if (this.dogPopup) { this.dogSel = (this.dogSel + d + 3) % 3; this._render(); return; }
     if (this.view === 'main') {
-      this.sel = (this.sel + d + MAIN_OPTIONS.length) % MAIN_OPTIONS.length;
+      const len = this._opts().length;
+      this.sel = (this.sel + d + len) % len;
     } else if (this.view === 'dogs') {
       const n = GameState.party.length;
       this.sel = Phaser.Math.Clamp(this.sel + d, 0, n);   // n = the footer Back button
@@ -76,6 +85,11 @@ export default class MenuScene extends Phaser.Scene {
         if (this.sel < this.scroll) this.scroll = this.sel;
         if (this.sel >= this.scroll + DOG_ROWS) this.scroll = this.sel - DOG_ROWS + 1;
       }
+    } else if (this.view === 'journal') {
+      const n = JOURNAL_ORDER.length;
+      this.sel = Phaser.Math.Clamp(this.sel + d, 0, n - 1);
+      if (this.sel < this.scroll) this.scroll = this.sel;
+      if (this.sel >= this.scroll + JOURNAL_ROWS) this.scroll = this.sel - JOURNAL_ROWS + 1;
     } else return;
     this._render();
   }
@@ -89,7 +103,7 @@ export default class MenuScene extends Phaser.Scene {
     }
     if (this.dogPopup) {            // action popup: Soothe / Release dog
       const d = GameState.party[this.sel];
-      if (this.dogSel === 0) { if (this._canSoothe(d)) { d.nerve = 0; this.dogPopup = false; } }
+      if (this.dogSel === 0) { if (this._canSoothe(d)) { d.nerve = 0; playSfx(this, 'dogSoothe', { volume: 1.75 }); this.dogPopup = false; } }
       else if (this.dogSel === 1) { if (this._canRelease(d)) { this.relConfirm = true; this.relSel = 1; } }
       else this.dogPopup = false;   // Close
       this._render();
@@ -101,7 +115,7 @@ export default class MenuScene extends Phaser.Scene {
       return;
     }
     if (this.view !== 'main') return;
-    const opt = MAIN_OPTIONS[this.sel];
+    const opt = this._opts()[this.sel];
     if (opt.key === 'exit') return this._close();
     if (opt.key === 'music') { this.sound.mute = !this.sound.mute; this._render(); return; }
     this.view = opt.key; this.sel = 0; this.scroll = 0;
@@ -127,6 +141,7 @@ export default class MenuScene extends Phaser.Scene {
     if (this.view === 'main') this._renderMain();
     else if (this.view === 'dogs') this._renderDogs();
     else if (this.view === 'items') this._renderItems();
+    else if (this.view === 'journal') this._renderJournal();
     if (this.view === 'dogs') {
       if (this.relConfirm) this._renderReleaseConfirm();
       else if (this.dogPopup) this._renderDogPopup();
@@ -177,10 +192,11 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   _renderMain() {
-    const w = 156, h = 152, x = (W - w) / 2, y = (H - h) / 2;
+    const opts = this._opts();
+    const w = 200, h = opts.length * 30 + 44, x = (W - w) / 2, y = (H - h) / 2;
     this._panel(x, y, w, h);
     this._titleTag(x + 8, y - 9, 'MENU');
-    MAIN_OPTIONS.forEach((opt, i) => {
+    opts.forEach((opt, i) => {
       const oy = y + 26 + i * 30;
       if (i === this.sel) this._text(x + 18, oy, '▶', 9, MAIN_HEX);
       const lbl = opt.key === 'music' ? `Music: ${this.sound.mute ? 'Off' : 'On'}` : opt.label;
@@ -252,6 +268,71 @@ export default class MenuScene extends Phaser.Scene {
       this._text(W - 96, ry + 6, `× ${count}`, 10, count > 0 ? INK : SUB);
     });
     this._hint('ESC: Back');
+  }
+
+  _renderJournal() {
+    this._panel(8, 8, W - 16, H - 16);
+    this._titleTag(20, 2, 'JOURNAL');
+    this._backButton();
+    const roster = JOURNAL_ORDER;
+    const seen  = b => GameState.seenDogs.includes(b) || GameState.caught.includes(b) || GameState.party.some(d => d.breed === b);
+    const owned = b => GameState.party.some(d => d.breed === b);
+    this._text(W - 150, 14, `${roster.filter(seen).length}/${roster.length} found`, 7, SUB);
+
+    const rowH = 84, x0 = 20, y0 = 34;
+    for (let r = 0; r < JOURNAL_ROWS; r++) {
+      const idx = this.scroll + r;
+      if (idx >= roster.length) break;
+      const breed = roster[idx], disc = seen(breed), ry = y0 + r * rowH;
+      if (idx === this.sel) {
+        const g = this.add.graphics();
+        g.fillStyle(LIGHT, 0.18); g.fillRoundedRect(12, ry - 4, W - 24, rowH - 8, 5);
+        this.ui.add(g);
+      }
+      this._journalPortrait(x0, ry, breed, disc);
+      const tx = x0 + DOG_PORTRAIT + 16;
+      this._text(tx, ry + 2, disc ? breed : '???', 10, disc ? INK : SUB);
+      const ownedHere = disc && owned(breed);
+      if (ownedHere) this._text(tx, ry + 18, 'In your care', 7, MAIN_HEX);
+      this._wrap(tx, ry + (ownedHere ? 34 : 20), disc ? DOG_BIOS[breed] : 'Not yet discovered.', 7, disc ? INK : SUB, W - tx - 24);
+      this._clickZone(12, ry - 4, W - 24, rowH - 8, () => { this.sel = idx; this._render(); });
+    }
+    if (this.scroll > 0) this._text(W - 26, y0, '▲', 8, SUB);
+    if (this.scroll + JOURNAL_ROWS < roster.length) this._text(W - 26, H - 42, '▼', 8, SUB);
+    this._hint('↑↓ scroll   ESC: Back');
+  }
+
+  _journalPortrait(x, y, breed, discovered) {
+    const S = DOG_PORTRAIT;
+    if (discovered) {
+      const key = dogPortraitKey(breed);
+      if (this.textures.exists(key)) { this.ui.add(this.add.image(x, y, key).setOrigin(0, 0)); return; }
+      if (this.textures.exists('journal_crested')) {   // Chinese Crested: fit its battle art into the frame
+        const g = this.add.graphics();
+        g.fillStyle(0xffffff, 1);  g.fillRoundedRect(x, y, S, S, 5);
+        g.lineStyle(1, LIGHT, 1);  g.strokeRoundedRect(x, y, S, S, 5);
+        this.ui.add(g);
+        const src = this.textures.get('journal_crested').getSourceImage();
+        const sc = Math.min((S - 6) / src.width, (S - 6) / src.height);
+        this.ui.add(this.add.image(x + S / 2, y + S / 2, 'journal_crested').setScale(sc));
+        return;
+      }
+    }
+    const g = this.add.graphics();   // undiscovered (or missing art)
+    g.fillStyle(0x000000, 0.18); g.fillRoundedRect(x, y, S, S, 5);
+    g.lineStyle(1, LIGHT, 0.5);  g.strokeRoundedRect(x, y, S, S, 5);
+    this.ui.add(g);
+    this.ui.add(this.add.text(x + S / 2, y + S / 2, '?',
+      { fontFamily: FONT, fontSize: '24px', color: '#8a8a98', padding: { top: 2 } }).setOrigin(0.5));
+  }
+
+  _wrap(x, y, str, size, color, width) {
+    const t = this.add.text(x, y, str, {
+      fontFamily: FONT, fontSize: size + 'px', color: color || INK,
+      wordWrap: { width }, lineSpacing: 3, padding: { top: 2 },
+    });
+    this.ui.add(t);
+    return t;
   }
 
   // ── pieces ───────────────────────────────────────────────────────────────
