@@ -167,7 +167,7 @@ export default class CreditsScene extends Phaser.Scene {
 
       // ── Mrs. Wuffington (appears + fades) ──
       act((n) => { this.mrs = this.add.image(CX, STAGE_Y, 'mrs_idle_D').setOrigin(0.5, 0.9).setDepth(3).setAlpha(0); this._fadeSprite(this.mrs, 1, n); }),
-      g("Mrs. Wuffington continued creepily standing outside of people's homes and directing them towards their soul-dogs. She passed away peacefully in her sleep, surrounded by everyone she helped."),
+      g("Mrs. Wuffington continued creepily standing outside of people's homes and directing them towards their soul-dogs. She passed away peacefully in her sleep, surrounded by everyone she helped. Her guidance can still be felt in the neighborhood."),
       act((n) => { this.dlg.hide(); this.dlgActive = false; this._fadeSprite(this.mrs, 0, () => { this.mrs.destroy(); n(); }); }),
       wait(600),
 

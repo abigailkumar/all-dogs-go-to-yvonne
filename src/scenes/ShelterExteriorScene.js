@@ -63,7 +63,7 @@ const GRUNTS = [
     ],
     upset: [
       { speaker: 'GRUNT', text: "You're going to regret this. We have INFRASTRUCTURE." },
-      { speaker: 'GRUNT', text: "BRAD! BRAAAD! Get out here — we've got a SNOOPER!" },
+      { speaker: 'GRUNT', text: "BRAD! BRAAAD! Get out here, we've got a SNOOPER!" },
     ],
     idle: [{ speaker: 'GRUNT', text: "I'm filing a complaint about that match. With myself." }],
   },
@@ -75,7 +75,7 @@ const GRUNTS = [
       { speaker: 'GRUNT', text: "Members of the PUBLIC are not welcome unless they are ADOPTING, DONATING, or LEAVING." },
       { speaker: 'YVONNE', text: "I'm... leaving then, I guess." },
       { speaker: 'GRUNT', text: "GOOD. ...Wait. Are you SNOOPING?" },
-      { speaker: 'GRUNT', text: "That's EXACTLY what a snooper would say. Prepare yourself — TEAM FUR-OCKET NEVER BACKS DOWN!" },
+      { speaker: 'GRUNT', text: "That's EXACTLY what a snooper would say. Prepare yourself. TEAM FUR-OCKET NEVER BACKS DOWN!" },
     ],
     defeat: [
       { speaker: 'GRUNT', text: "HOW. My dog was PROFESSIONALLY TRAINED." },

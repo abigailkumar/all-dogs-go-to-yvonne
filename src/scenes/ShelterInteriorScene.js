@@ -93,7 +93,7 @@ const GRUNTS = [
   { key: 'derek', x: 83, y: 246, sprite: 'grunt1', name: 'Grunt Derek', face: 'U',
     dogs: ['Doberman', 'Great Dane', 'Dalmatian'],
     talk: [
-      { speaker: 'GRUNT', text: "This is the fur processing wing. I mean — the... dog wellness... center." },
+      { speaker: 'GRUNT', text: "This is the fur processing wing. I mean, the... dog wellness... center." },
       { speaker: 'GRUNT', text: "...which also processes fur. For warmth. For the dogs." },
       { speaker: 'GRUNT', text: "A LOT OF THINGS DON'T MAKE SENSE AND WE MAKE DO." },
     ],
@@ -364,7 +364,8 @@ export default class ShelterInteriorScene extends Phaser.Scene {
   }
 
   // Three quick white flashes, then run the callback (transition into battle).
-  _flash3(cb) {
+  _flash3(cb, bgm) {
+    if (bgm) playBgm(this, bgm, { fade: false });   // start battle music before the flashes
     const cam = this.cameras.main;
     let n = 0;
     const one = () => { cam.flash(80, 255, 255, 255); if (++n < 3) this.time.delayedCall(110, one); else this.time.delayedCall(160, cb); };
@@ -405,7 +406,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
     // Re-challenge Baron if he's out and undefeated (e.g. after a loss).
     if (this._bossActive && this.baron && this._dist(this.px, this.py, this.baron.x, this.baron.y) < REACH) {
       this._faceToward(this.baron.x, this.baron.y);
-      return this._runSeq([{ speaker: 'BARON VON WOOFER', text: "Back for more? How tenacious. EN GARDE, once more." }], () => this._flash3(() => this._baronBattle()));
+      return this._runSeq([{ speaker: 'BARON VON WOOFER', text: "Back for more? How tenacious. EN GARDE, once more." }], () => this._flash3(() => this._baronBattle(), 'baronBattle'));
     }
     for (const g of this.grunts) {
       if (this._dist(this.px, this.py, g.x, g.y) < REACH) {
@@ -415,7 +416,8 @@ export default class ShelterInteriorScene extends Phaser.Scene {
         g.img.setTexture(`${g.sprite}_${dir}`);
         this._faceToward(g.x, g.y);   // Yvonne turns to face the grunt
         if (g.beaten) return this._runSeq(this._named(g, g.idle));
-        return this._runSeq(this._named(g, g.talk), () => this._gruntBattle(g));
+        playBgm(this, 'alert', { fade: false });   // alert music through the pre-battle dialogue
+        return this._runSeq(this._named(g, g.talk), () => this._flashToBattle(g));
       }
     }
     for (const p of PAPERS) {
@@ -518,7 +520,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
           { speaker: 'YVONNE', text: "You aren't a mastermind. You're a middle-management mistake who peaked in a high school drama club that didn't even want you. So I'm taking the dog, I'm taking your dignity, and if you so much as twitch in my direction, I will personally tell your tailor that you wear clip-on bow ties." },
           { speaker: '', text: "Baron Von Woofer gasps, clutching his chest as if physically stabbed." },
           { speaker: 'BARON VON WOOFER', text: "You will not leave with my Shepherd. Let us settle this the civilized way. EN GARDE." },
-        ], () => this._flash3(() => this._baronBattle()));
+        ], () => this._flash3(() => this._baronBattle(), 'baronBattle'));
       },
     });
   }
@@ -530,7 +532,7 @@ export default class ShelterInteriorScene extends Phaser.Scene {
       this.baron = this.add.sprite(BARON_START.x, BARON_STOP.y, 'baron_walk_U', 0).setOrigin(0.5, 0.88).setDepth(6);
     this.facing = 'down'; this.player.setFrame(IDLE_FRAME.down);
     this._cutscene = false; this._bossActive = true;
-    this._flash3(() => this._baronBattle());
+    this._flash3(() => this._baronBattle(), 'baronBattle');
   }
 
   _baronBattle() {

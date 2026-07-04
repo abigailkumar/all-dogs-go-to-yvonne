@@ -525,6 +525,14 @@ export default class CatchScene extends Phaser.Scene {
       onPick: i => { this.selDog = i; this._pickDog(); },
     });
 
+    // Nerve meter under each visible dog.
+    for (let r = 0; r < DOG_SEL_ROWS; r++) {
+      const idx = this.selScroll + r;
+      if (idx >= party.length) break;
+      const ry = (py + 36) + r * 68;
+      this._selNerveBar(120, ry + 52, this.nerves[idx] ?? 0);
+    }
+
     // Back row (index = party.length)
     const backY = py + ph - 30;
     if (this.selDog === party.length) {
@@ -539,6 +547,16 @@ export default class CatchScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     bz.on('pointerdown', () => { this.selDog = party.length; this._pickDog(); });
     this.selUI.add(bz);
+  }
+  _selNerveBar(x, y, val) {
+    const w = 160, h = 6;
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.25); g.fillRect(x, y, w, h);
+    const pct = Phaser.Math.Clamp(val / 100, 0, 1);
+    const col = pct < 0.5 ? 0x6cc24a : (pct < 0.8 ? 0xe0a040 : 0xd03030);
+    g.fillStyle(col, 1); g.fillRect(x, y, w * pct, h);
+    g.lineStyle(1, 0x2a2a3a, 1); g.strokeRect(x, y, w, h);
+    this.selUI.add(g);
   }
   _moveDog(dy) {
     this.selDog = Phaser.Math.Clamp(this.selDog + dy, 0, GameState.party.length);  // last = Back

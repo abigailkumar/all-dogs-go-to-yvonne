@@ -88,12 +88,12 @@ const MAX_COLLAR = 5, MAX_TREAT = 10;
 const WUFF_GEAR = [
   { speaker: 'MRS. WUFFINGTON', text: "Oh! You must be Yvonne from next door. I've seen you through my window." },
   { speaker: 'MRS. WUFFINGTON', text: "Don't worry, that's not weird. It's called neighborhood watch and I take it very seriously." },
-  { speaker: 'MRS. WUFFINGTON', text: "If you're after a dog, you'll need supplies. Here — take these." },
+  { speaker: 'MRS. WUFFINGTON', text: "If you're after a dog, you'll need supplies. Here, take these." },
   { speaker: '', text: "Yvonne received 5 Collars, a Squeaky Toy, and 10 Treats!", sfx: 'sfx_item' },
-  { speaker: 'MRS. WUFFINGTON', text: "Oh — and take this. A Dog Journal. It'll fill itself in as you meet dogs out there." },
+  { speaker: 'MRS. WUFFINGTON', text: "Oh, and take this. A Dog Journal. It'll fill itself in as you meet dogs out there." },
   { speaker: '', text: "Yvonne received the Dog Journal! (Check the menu.)", sfx: 'sfx_item' },
-  { speaker: 'MRS. WUFFINGTON', text: "Run low on collars or treats? Just come back and see me — I've always got more." },
-  { speaker: 'MRS. WUFFINGTON', text: "Now — that Rhodesian Ridgeback's been sitting by your house all morning. I think she's yours. Go say hi." },
+  { speaker: 'MRS. WUFFINGTON', text: "Run low on collars or treats? Just come back and see me. I've always got more." },
+  { speaker: 'MRS. WUFFINGTON', text: "Now that Rhodesian Ridgeback's been sitting by your house all morning. I think she's yours. Go say hi." },
 ];
 const WUFF_POINT = [
   { speaker: 'MRS. WUFFINGTON', text: "That Ridgeback's still waiting by your house. Hasn't let anyone else near her." },
